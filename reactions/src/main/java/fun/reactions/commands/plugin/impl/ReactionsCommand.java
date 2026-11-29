@@ -36,6 +36,7 @@ public final class ReactionsCommand extends RaCommandBase {
                 "menu", "&a<name>", "Manage&a named&r menu",
                 "timer", "&a<name>", "Manage&a named&r timer",
                 "variable", "&a<name>", "Manage&a named&r variable",
+                // TODO commands
                 "list", "&7(&aactivators&7|&alocations&7|&amenus&7|&atimers&7)", "List&a objects",
                 // TODO module subcommand - list their types etc.
                 "reload", "", "Reload a plugin or its specific parts"
