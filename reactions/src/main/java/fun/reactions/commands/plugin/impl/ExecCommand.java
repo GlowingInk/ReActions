@@ -24,10 +24,7 @@ public final class ExecCommand extends RaCommandBase {
     public @NotNull LiteralCommandNode<CommandSourceStack> asNode() {
         return literal("exec")
                 .requires(permission("reactions.activator.execute"))
-                .executes(ctx -> {
-                    help(ctx);
-                    return SINGLE_SUCCESS;
-                })
+                .executes(this::help)
                 .then(argument("activator", StringArgumentType.word())
                         .suggests(suggestNames(() -> platform.getActivators().search().byType("FUNCTION").stream()
                                 .map(activator -> activator.getLogic().getName())
@@ -42,8 +39,8 @@ public final class ExecCommand extends RaCommandBase {
                 .build();
     }
 
-    private void help(@NotNull CommandContext<CommandSourceStack> ctx) {
-        sendHelp(ctx,
+    private int help(@NotNull CommandContext<CommandSourceStack> ctx) {
+        return sendHelp(ctx,
                 "", "<activator> " + PARAMETERS_SYNTAX + "&r", "Execute FUNCTION&a activator"
         );
     }

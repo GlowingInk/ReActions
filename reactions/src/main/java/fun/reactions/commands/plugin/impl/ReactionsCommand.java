@@ -8,7 +8,6 @@ import fun.reactions.commands.plugin.impl.sub.*;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import org.jetbrains.annotations.NotNull;
 
-import static com.mojang.brigadier.Command.SINGLE_SUCCESS;
 import static io.papermc.paper.command.brigadier.Commands.literal;
 
 public final class ReactionsCommand extends RaCommandBase {
@@ -19,10 +18,7 @@ public final class ReactionsCommand extends RaCommandBase {
     public @NotNull LiteralCommandNode<CommandSourceStack> asNode() {
         return literal("reactions")
                 .requires(permission("reactions"))
-                .executes(ctx -> {
-                    help(ctx);
-                    return SINGLE_SUCCESS;
-                })
+                .executes(this::help)
                 .then(new ReaActivatorSub(platform).asNode())
                 .then(new ReaLocationSub(platform).asNode())
                 .then(new ReaVariableSub(platform).asNode())
@@ -33,8 +29,8 @@ public final class ReactionsCommand extends RaCommandBase {
                 .build();
     }
 
-    private void help(@NotNull CommandContext<CommandSourceStack> ctx) {
-        sendHelp(ctx, null,
+    private int help(@NotNull CommandContext<CommandSourceStack> ctx) {
+        return sendHelp(ctx, null,
                 "activator", "&a<name>", "Manage&a named&r activator",
                 "location", "&a<name>", "Manage&a named&r location",
                 "menu", "&a<name>", "Manage&a named&r menu",
