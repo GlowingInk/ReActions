@@ -133,7 +133,7 @@ public class CommandActivator extends Activator {
             super(p);
             this.sender = sender;
             this.command = command;
-            String[] split = command.split("\\s");
+            String[] split = command.split("\\s+");
             this.label = split[0];
             this.args = Arrays.asList(Arrays.copyOfRange(split, 1, split.length));
         }

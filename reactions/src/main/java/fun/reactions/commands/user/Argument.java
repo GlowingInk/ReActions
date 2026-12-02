@@ -5,9 +5,11 @@ import fun.reactions.util.num.NumberUtils;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.util.StringUtil;
+import org.jetbrains.annotations.Nullable;
 
-import java.util.HashSet;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 /**
@@ -18,54 +20,79 @@ public class Argument {
 
     private final String argument;
     private final Set<String> multiple;
-    private final Argument.Type type;
+    private final Type type;
+    private final @Nullable List<String> suggestions;
 
-    public Argument(String argument) {
+    public Argument(String argument, @Nullable List<String> suggestions) {
+        this.suggestions = suggestions;
         switch (argument) {
             case "~player" -> {
                 this.type = Type.PLAYER;
-                multiple = new HashSet<>();
+                multiple = Set.of();
             }
             case "~int" -> {
                 this.type = Type.INTEGER;
-                multiple = new HashSet<>();
+                multiple = Set.of();
             }
             case "~float" -> {
                 this.type = Type.FLOAT;
-                multiple = new HashSet<>();
+                multiple = Set.of();
             }
             case "*" -> {
                 this.type = Type.ANY;
-                multiple = new HashSet<>();
+                multiple = Set.of();
             }
             default -> {
-                if (argument.contains("|") && !argument.contains("\\|")) {
+                List<String> options = splitOptions(argument);
+                if (options.size() > 1) {
                     this.type = Type.MULTIPLE_TEXT;
-                    multiple = Set.of(argument.split("\\|"));
                 } else {
                     this.type = Type.TEXT;
-                    if (argument.startsWith("\\~") || argument.equals("\\*")) argument = argument.substring(1);
-                    multiple = Set.of(argument);
+                    argument = options.getFirst();
                 }
+                multiple = Set.copyOf(options);
             }
         }
         this.argument = argument;
+    }
+
+    private static List<String> splitOptions(String argument) {
+        List<String> options = new ArrayList<>();
+        StringBuilder option = new StringBuilder();
+        for (int i = 0; i < argument.length(); i++) {
+            char c = argument.charAt(i);
+            if (c == '\\' && i + 1 < argument.length() && argument.charAt(i + 1) == '|') {
+                option.append('|');
+                i++;
+            } else if (c == '|') {
+                options.add(unescape(option.toString()));
+                option.setLength(0);
+            } else {
+                option.append(c);
+            }
+        }
+        options.add(unescape(option.toString()));
+        return options;
+    }
+
+    private static String unescape(String option) {
+        return option.startsWith("\\~") || option.equals("\\*") ? option.substring(1) : option;
     }
 
     /**
      * Compare argument for given string
      *
      * @param arg String to check
-     * @return {@link ExecType#DEFAULT} if everything is OK, some error if not
+     * @return {@link Execs.Type#SUCCESS} if everything is OK, some error if not
      */
-    public ExecType check(String arg) {
+    public Execs.Type check(String arg) {
         return switch (type) {
-            case PLAYER -> Bukkit.getPlayerExact(arg) != null ? ExecType.DEFAULT : ExecType.OFFLINE;
-            case TEXT -> argument.equalsIgnoreCase(arg) ? ExecType.DEFAULT : ExecType.BACKUP;
-            case MULTIPLE_TEXT -> multiple.contains(arg) ? ExecType.DEFAULT : ExecType.BACKUP;
-            case INTEGER -> NumberUtils.IS_INTEGER.test(arg) ? ExecType.DEFAULT : ExecType.NOT_INTEGER;
-            case FLOAT -> NumberUtils.IS_NUMBER.test(arg) ? ExecType.DEFAULT : ExecType.NOT_FLOAT;
-            default -> ExecType.DEFAULT;
+            case PLAYER -> Bukkit.getPlayerExact(arg) != null ? Execs.Type.SUCCESS : Execs.Type.OFFLINE;
+            case TEXT -> argument.equalsIgnoreCase(arg) ? Execs.Type.SUCCESS : Execs.Type.BACKUP;
+            case MULTIPLE_TEXT -> multiple.contains(arg.toLowerCase(Locale.ROOT)) ? Execs.Type.SUCCESS : Execs.Type.BACKUP;
+            case INTEGER -> NumberUtils.IS_INTEGER.test(arg) ? Execs.Type.SUCCESS : Execs.Type.NOT_INTEGER;
+            case FLOAT -> NumberUtils.IS_NUMBER.test(arg) ? Execs.Type.SUCCESS : Execs.Type.NOT_FLOAT;
+            default -> Execs.Type.SUCCESS;
         };
     }
 
@@ -76,6 +103,10 @@ public class Argument {
      * @param arg      Current argument
      */
     public void tabComplete(List<String> complete, String arg) {
+        if (suggestions != null) {
+            StringUtil.copyPartialMatches(arg, suggestions, complete);
+            return;
+        }
         switch (type) {
             case PLAYER -> StringUtil.copyPartialMatches(arg, Utils.getPlayersList(), complete);
             case TEXT, MULTIPLE_TEXT -> StringUtil.copyPartialMatches(arg, multiple, complete);
@@ -89,7 +120,7 @@ public class Argument {
      * @return Argument's priority
      */
     public int getPriority() {
-        return type.getPriority();
+        return type.priority;
     }
 
     @Override
@@ -102,15 +133,11 @@ public class Argument {
     }
 
     private enum Type {
-        TEXT(10), MULTIPLE_TEXT(8), PLAYER(6), INTEGER(3), FLOAT(4), ANY(1);
+        TEXT(10), MULTIPLE_TEXT(8), PLAYER(6), INTEGER(4), FLOAT(3), ANY(1);
         private final int priority;
 
         Type(int priority) {
             this.priority = priority;
-        }
-
-        public int getPriority() {
-            return this.priority;
         }
     }
 }

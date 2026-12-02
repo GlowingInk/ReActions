@@ -21,7 +21,6 @@ import org.jetbrains.annotations.NotNull;
 import java.io.File;
 import java.util.*;
 
-// TODO Use RaCommand
 public final class UserCommandsManager implements Listener {
     private final ReActions.Platform platform;
     private final Map<String, UserCommand> commands;
@@ -100,8 +99,14 @@ public final class UserCommandsManager implements Listener {
         return raCmd.isOverride();
     }
 
-    private boolean register(String command, String prefix, List<String> aliases, UserCommand userCommand, boolean toBukkit) {
-        if (Utils.isStringEmpty(command)) return false;
+    private void register(
+            String command,
+            String prefix,
+            List<String> aliases,
+            UserCommand userCommand,
+            boolean toBukkit
+    ) {
+        if (Utils.isStringEmpty(command)) return;
         command = command.toLowerCase(Locale.ROOT);
         prefix = Utils.isStringEmpty(prefix) ? command : prefix.toLowerCase(Locale.ROOT);
         // Registering main command
@@ -110,11 +115,11 @@ public final class UserCommandsManager implements Listener {
         commands.put(prefix + ":" + command, userCommand);
         // Registering aliases
         for (String alias : aliases) {
+            alias = alias.toLowerCase(Locale.ROOT);
             if (toBukkit) Bukkit.getCommandMap().register(alias, prefix, userCommand);
             commands.put(alias, userCommand);
             commands.put(prefix + ":" + alias, userCommand);
         }
-        return true;
     }
 
     private @NotNull Set<UserCommand> getCommandsSet() {
