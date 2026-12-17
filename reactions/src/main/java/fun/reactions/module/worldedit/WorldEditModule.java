@@ -37,8 +37,8 @@ public class WorldEditModule implements Module.WithActivatorTypes, Module.WithAc
     @Override
     public @NotNull Collection<ActivatorType> getActivatorTypes() {
         return List.of(
-                ActivatorType.of(WeSelectionActivator.class, "WE_SELECTION", WeSelectionActivator::create),
-                ActivatorType.of(WeChangeActivator.class, "WE_CHANGE", WeChangeActivator::create)
+                WeSelectionActivator.TYPE,
+                WeChangeActivator.TYPE
         );
     }
 

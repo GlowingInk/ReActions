@@ -23,12 +23,9 @@
 package fun.reactions.module.basic.activators;
 
 import fun.reactions.model.Logic;
-import fun.reactions.model.activators.ActivationContext;
 import fun.reactions.model.activators.Activator;
-import fun.reactions.model.environment.Variable;
-import fun.reactions.model.environment.variables.EntityVariable;
-import fun.reactions.model.environment.variables.LocationVariable;
-import fun.reactions.model.environment.variables.ReferenceVariable;
+import fun.reactions.model.activators.type.ActivatorType;
+import fun.reactions.model.environment.context.ContextSchema;
 import fun.reactions.util.enums.DeathCause;
 import fun.reactions.util.mob.EntityUtils;
 import fun.reactions.util.parameter.Parameters;
@@ -37,11 +34,21 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
-import java.util.HashMap;
-import java.util.Map;
-
-public class RespawnActivator extends Activator {
+public class RespawnActivator extends Activator implements Activator.Matchable<RespawnActivator.Input> {
+    public static final ActivatorType.Typed<RespawnActivator, Input> TYPE =
+            ActivatorType.builder(RespawnActivator.class, "RESPAWN", RespawnActivator::create)
+                    .schema(ContextSchema.<Input>builder()
+                            .player(Input::player)
+                            .location("respawn_loc", Input::respawnLoc)
+                            .alias("respawn_location", "respawn_loc")
+                            .enumVar("cause", Input::cause)
+                            .optionalVar("killer-type", i -> i.killer() == null ? null : i.killer().getType().name())
+                            .optionalVar("killer-name", i -> i.killer() == null ? null : EntityUtils.getEntityDisplayName(i.killer()))
+                            .entity("killer", Input::killer)
+                            .build())
+                    .build();
 
     private final DeathCause deathCause;
 
@@ -56,9 +63,8 @@ public class RespawnActivator extends Activator {
     }
 
     @Override
-    public boolean checkContext(@NotNull ActivationContext context) {
-        Context pe = (Context) context;
-        return this.deathCause == DeathCause.ANY || pe.deathCause == this.deathCause;
+    public boolean matches(@NotNull Input input) {
+        return this.deathCause == DeathCause.ANY || input.cause() == this.deathCause;
     }
 
     @Override
@@ -66,38 +72,10 @@ public class RespawnActivator extends Activator {
         cfg.set("death-cause", deathCause.name());
     }
 
-    public static class Context extends ActivationContext {
-        public static final String RESPAWN_LOCATION = "respawn_loc";
-
-        private final DeathCause deathCause;
-        private final LivingEntity killer;
-        private final Location respawnLoc;
-
-        public Context(Player player, LivingEntity killer, DeathCause cause, Location respawnLoc) {
-            super(player);
-            this.killer = killer;
-            this.deathCause = cause;
-            this.respawnLoc = respawnLoc;
-        }
-
-        @Override
-        public @NotNull Class<? extends Activator> getType() {
-            return RespawnActivator.class;
-        }
-
-        @Override
-        protected @NotNull Map<String, Variable> prepareVariables() {
-            Map<String, Variable> vars = new HashMap<>();
-            LocationVariable respawnLocation = new LocationVariable(respawnLoc);
-            vars.put(RESPAWN_LOCATION, new ReferenceVariable(respawnLocation));
-            vars.put("respawn_location", respawnLocation);
-            vars.put("cause", Variable.value(deathCause));
-            if (killer != null) {
-                vars.put("killer-type", Variable.value(killer.getType()));
-                vars.put("killer-name", Variable.value(EntityUtils.getEntityDisplayName(killer)));
-                vars.put("killer", new EntityVariable(killer));
-            }
-            return vars;
-        }
-    }
+    public record Input(
+            @NotNull Player player,
+            @Nullable LivingEntity killer,
+            @NotNull DeathCause cause,
+            @NotNull Location respawnLoc
+    ) { }
 }

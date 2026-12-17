@@ -1,9 +1,10 @@
 package fun.reactions.module.basic.activators;
 
 import fun.reactions.model.Logic;
-import fun.reactions.model.activators.ActivationContext;
 import fun.reactions.model.activators.Activator;
 import fun.reactions.model.activators.Locatable;
+import fun.reactions.model.activators.type.ActivatorType;
+import fun.reactions.model.environment.context.ContextSchema;
 import fun.reactions.util.location.position.ImplicitPosition;
 import fun.reactions.util.location.space.Cuboid;
 import fun.reactions.util.parameter.Parameters;
@@ -18,8 +19,16 @@ import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 
-public class CuboidActivator extends Activator implements Locatable {
+public class CuboidActivator extends Activator implements Locatable, Activator.Matchable<Player> {
+    public static final ActivatorType.Typed<CuboidActivator, Player> TYPE =
+            ActivatorType.builder(CuboidActivator.class, "CUBOID", CuboidActivator::create)
+                    .schema(ContextSchema.<Player>builder()
+                            .player(Function.identity())
+                            .build())
+                    .build();
+
     private final CuboidMode mode;
     private final Cuboid cuboid;
     private final Set<UUID> within;
@@ -42,8 +51,7 @@ public class CuboidActivator extends Activator implements Locatable {
     }
 
     @Override
-    public boolean checkContext(@NotNull ActivationContext context) {
-        Player player = context.getPlayer();
+    public boolean matches(@NotNull Player player) {
         UUID id = player.getUniqueId();
         boolean inCuboid = cuboid.isInside(player.getLocation(), true);
         return switch (mode) {
@@ -99,17 +107,6 @@ public class CuboidActivator extends Activator implements Locatable {
                 case "LEAVE" -> LEAVE;
                 default -> ENTER;
             };
-        }
-    }
-
-    public static class Context extends ActivationContext {
-        public Context(Player player) {
-            super(player);
-        }
-
-        @Override
-        public @NotNull Class<? extends Activator> getType() {
-            return CuboidActivator.class;
         }
     }
 }

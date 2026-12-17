@@ -49,15 +49,15 @@ public class WeListener {
                 BukkitAdapter.adapt(player.getWorld(), selection.getMinimumPoint()),
                 BukkitAdapter.adapt(player.getWorld(), selection.getMaximumPoint()),
                 selection.getArea(), BukkitAdapter.adapt(selection.getWorld()), region.toString());
-        WeSelectionActivator.Context e = new WeSelectionActivator.Context(player, weSelection);
-        ReActions.getActivators().activate(e);
-        return e.isCancelled();
+        WeSelectionActivator.Input input = new WeSelectionActivator.Input(player, weSelection);
+        ReActions.getActivators().activate(WeSelectionActivator.TYPE, input);
+        return input.isCancelled();
     }
 
     public static boolean triggerWEChange(Player player, Location location, Material blockType) {
-        WeChangeActivator.Context e = new WeChangeActivator.Context(player, location, blockType);
-        ReActions.getActivators().activate(e);
-        return e.isCancelled();
+        WeChangeActivator.Input input = new WeChangeActivator.Input(player, location, blockType);
+        ReActions.getActivators().activate(WeChangeActivator.TYPE, input);
+        return input.isCancelled();
     }
 
     @Subscribe

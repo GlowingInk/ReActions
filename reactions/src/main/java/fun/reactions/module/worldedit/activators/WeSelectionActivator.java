@@ -1,9 +1,9 @@
 package fun.reactions.module.worldedit.activators;
 
 import fun.reactions.model.Logic;
-import fun.reactions.model.activators.ActivationContext;
 import fun.reactions.model.activators.Activator;
-import fun.reactions.model.environment.Variable;
+import fun.reactions.model.activators.type.ActivatorType;
+import fun.reactions.model.environment.context.ContextSchema;
 import fun.reactions.module.worldedit.external.WeSelection;
 import fun.reactions.util.naming.Aliased;
 import fun.reactions.util.parameter.Parameters;
@@ -12,11 +12,24 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.HashMap;
-import java.util.Map;
-
 @Aliased.Names({"WE_SELECTION_REGION", "WESELECTION"})
-public class WeSelectionActivator extends Activator {
+public class WeSelectionActivator extends Activator implements Activator.Matchable<WeSelectionActivator.Input> {
+    public static final ActivatorType.Typed<WeSelectionActivator, Input> TYPE =
+            ActivatorType.builder(WeSelectionActivator.class, "WE_SELECTION", WeSelectionActivator::create)
+                    .schema(ContextSchema.<Input>builder()
+                            .player(Input::player)
+                            .cancellable(Input::isCancelled, Input::setCancelled)
+                            .optionalVar("seltype", i -> i.selection().isValid() ? i.selection().selType() : null)
+                            .optionalVar("world", i -> {
+                                if (!i.selection().isValid()) return null;
+                                World w = i.selection().world();
+                                return w != null ? w.getName() : "";
+                            })
+                            .optionalVar("selblocks", i -> i.selection().isValid() ? Integer.toString(i.selection().area()) : null)
+                            .optionalVar("region", i -> i.selection().isValid() ? i.selection().region() : null)
+                            .build())
+                    .build();
+
     private final int maxBlocks;
     private final int minBlocks;
     private final String typeSelection;
@@ -36,9 +49,8 @@ public class WeSelectionActivator extends Activator {
     }
 
     @Override
-    public boolean checkContext(@NotNull ActivationContext context) {
-        Context e = (Context) context;
-        WeSelection selection = e.getSelection();
+    public boolean matches(@NotNull Input input) {
+        WeSelection selection = input.selection();
         if (!selection.isValid()) return false;
         int selectionBlocks = selection.area();
         if (selectionBlocks < minBlocks) return false;
@@ -60,33 +72,30 @@ public class WeSelectionActivator extends Activator {
         cfg.set("type", typeSelection);
     }
 
-    public static class Context extends ActivationContext {
-        private final WeSelection selection;
+    public static final class Input {
+        private final @NotNull Player player;
+        private final @NotNull WeSelection selection;
+        private boolean cancelled;
 
-        public Context(Player player, WeSelection weSelection) {
-            super(player);
-            this.selection = weSelection;
+        public Input(@NotNull Player player, @NotNull WeSelection selection) {
+            this.player = player;
+            this.selection = selection;
         }
 
-        @Override
-        public @NotNull Class<? extends Activator> getType() {
-            return WeSelectionActivator.class;
+        public @NotNull Player player() {
+            return player;
         }
 
-        @Override
-        protected @NotNull Map<String, Variable> prepareVariables() {
-            Map<String, Variable> vars = new HashMap<>();
-            vars.put(CANCEL_EVENT, Variable.value(false));
-            if (selection.isValid()) {
-                vars.put("seltype", Variable.value(selection.selType()));
-                World world = selection.world();
-                vars.put("world", Variable.value((world != null) ? world.getName() : ""));
-                vars.put("selblocks", Variable.value(selection.area()));
-                vars.put("region", Variable.value(selection.region()));
-            }
-            return vars;
+        public @NotNull WeSelection selection() {
+            return selection;
         }
 
-        public WeSelection getSelection() {return this.selection;}
+        public boolean isCancelled() {
+            return cancelled;
+        }
+
+        public void setCancelled(boolean cancelled) {
+            this.cancelled = cancelled;
+        }
     }
 }

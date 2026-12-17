@@ -1,26 +1,35 @@
 package fun.reactions.module.basic.activators;
 
 import fun.reactions.model.Logic;
-import fun.reactions.model.activators.ActivationContext;
 import fun.reactions.model.activators.Activator;
-import fun.reactions.model.environment.Variable;
-import fun.reactions.model.environment.variables.EntityVariable;
+import fun.reactions.model.activators.type.ActivatorType;
+import fun.reactions.model.environment.context.ContextSchema;
 import fun.reactions.util.mob.EntityUtils;
 import fun.reactions.util.parameter.Parameters;
 import ink.glowing.utils.EnumUtils;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
-import org.bukkit.entity.Player;
+import org.bukkit.event.player.PlayerEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.Map;
 
 /**
  * @author MaxDikiy
  * @since 14/05/2017
  */
-public class EntityClickActivator extends Activator {
+public class EntityClickActivator extends Activator implements Activator.Matchable<PlayerInteractEntityEvent> {
+    public static final ActivatorType.Typed<EntityClickActivator, PlayerInteractEntityEvent> TYPE =
+            ActivatorType.builder(EntityClickActivator.class, "ENTITY_CLICK", EntityClickActivator::create)
+                    .schema(ContextSchema.<PlayerInteractEntityEvent>builder()
+                            .player(PlayerEvent::getPlayer)
+                            .cancellable()
+                            .enumVar("entitytype", e -> e.getRightClicked().getType())
+                            .var("entity_name", e -> EntityUtils.getEntityDisplayName(e.getRightClicked()))
+                            .entity("entity", PlayerInteractEntityEvent::getRightClicked)
+                            .build())
+                    .build();
+
     private final EntityType entityType;
 
     private EntityClickActivator(Logic base, String entityType) {
@@ -34,10 +43,8 @@ public class EntityClickActivator extends Activator {
     }
 
     @Override
-    public boolean checkContext(@NotNull ActivationContext context) {
-        Context ece = (Context) context;
-        if (ece.entity == null) return false;
-        return isActivatorEntity(ece.entity);
+    public boolean matches(@NotNull PlayerInteractEntityEvent event) {
+        return isActivatorEntity(event.getRightClicked());
     }
 
     private boolean isActivatorEntity(Entity entity) {
@@ -47,34 +54,5 @@ public class EntityClickActivator extends Activator {
     @Override
     public void saveOptions(@NotNull ConfigurationSection cfg) {
         cfg.set("entity-type", entityType == null ? null : entityType.name());
-    }
-
-    /**
-     * @author MaxDikiy
-     * @since 14/05/2017
-     */
-    public static class Context extends ActivationContext {
-
-        private final Entity entity;
-
-        public Context(Player p, Entity entity) {
-            super(p);
-            this.entity = entity;
-        }
-
-        @Override
-        public @NotNull Class<? extends Activator> getType() {
-            return EntityClickActivator.class;
-        }
-
-        @Override
-        protected @NotNull Map<String, Variable> prepareVariables() {
-            return Map.of(
-                    CANCEL_EVENT, Variable.value(false),
-                    "entitytype", Variable.value(entity.getType()),
-                    "entity_name", Variable.value(EntityUtils.getEntityDisplayName(entity)),
-                    "entity", new EntityVariable(entity)
-            );
-        }
     }
 }

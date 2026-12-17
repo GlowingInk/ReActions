@@ -22,9 +22,9 @@
 
 package fun.reactions.module.basic.actions;
 
-import fun.reactions.model.activators.ActivationContext;
 import fun.reactions.model.activity.actions.Action;
 import fun.reactions.model.environment.Environment;
+import fun.reactions.model.environment.context.ContextSchema;
 import fun.reactions.util.naming.Aliased;
 import org.jetbrains.annotations.NotNull;
 
@@ -33,7 +33,7 @@ public class CancelEventAction implements Action {
 
     @Override
     public boolean proceed(@NotNull Environment env, @NotNull String paramsStr) {
-        env.getVariables().set(ActivationContext.CANCEL_EVENT, paramsStr);
+        env.getVariables().set(ContextSchema.CANCEL_EVENT, paramsStr);
         return true;
     }
 

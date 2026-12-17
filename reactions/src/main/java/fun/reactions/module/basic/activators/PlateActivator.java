@@ -23,25 +23,31 @@
 package fun.reactions.module.basic.activators;
 
 import fun.reactions.model.Logic;
-import fun.reactions.model.activators.ActivationContext;
 import fun.reactions.model.activators.Activator;
 import fun.reactions.model.activators.Locatable;
-import fun.reactions.model.environment.Variable;
+import fun.reactions.model.activators.type.ActivatorType;
+import fun.reactions.model.environment.context.ContextSchema;
 import fun.reactions.util.location.position.ImplicitPosition;
 import fun.reactions.util.parameter.BlockParameters;
 import fun.reactions.util.parameter.Parameters;
-import org.bukkit.Location;
 import org.bukkit.Tag;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.configuration.ConfigurationSection;
-import org.bukkit.entity.Player;
+import org.bukkit.event.player.PlayerEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.Map;
-
 // TODO Use TriState (when pressing on disabled plate)
-public class PlateActivator extends Activator implements Locatable {
+public class PlateActivator extends Activator implements Locatable, Activator.Matchable<PlayerInteractEvent> {
+    public static final ActivatorType.Typed<PlateActivator, PlayerInteractEvent> TYPE =
+            ActivatorType.builder(PlateActivator.class, "PLATE", PlateActivator::create)
+                    .schema(ContextSchema.<PlayerInteractEvent>builder()
+                            .player(PlayerEvent::getPlayer)
+                            .cancellable()
+                            .build())
+                    .build();
+
     private final ImplicitPosition pos;
 
     private PlateActivator(Logic base, ImplicitPosition pos) {
@@ -63,9 +69,9 @@ public class PlateActivator extends Activator implements Locatable {
     }
 
     @Override
-    public boolean checkContext(@NotNull ActivationContext context) {
-        PlateContext be = (PlateContext) context;
-        return pos.isValidAt(be.getLocation());
+    public boolean matches(@NotNull PlayerInteractEvent event) {
+        Block clicked = event.getClickedBlock();
+        return clicked != null && pos.isValidAt(clicked.getLocation());
     }
 
     @Override
@@ -76,28 +82,5 @@ public class PlateActivator extends Activator implements Locatable {
     @Override
     public void saveOptions(@NotNull ConfigurationSection cfg) {
         pos.intoConfiguration(cfg);
-    }
-
-    public static class PlateContext extends ActivationContext {
-        private final Location location;
-
-        public PlateContext(Player p, Location loc) {
-            super(p);
-            this.location = loc;
-        }
-
-        @Override
-        public @NotNull Class<? extends Activator> getType() {
-            return PlateActivator.class;
-        }
-
-        @Override
-        protected @NotNull Map<String, Variable> prepareVariables() {
-            return Map.of(CANCEL_EVENT, Variable.value(false));
-        }
-
-        public Location getLocation() {
-            return this.location;
-        }
     }
 }

@@ -23,10 +23,9 @@
 package fun.reactions.module.basic.activators;
 
 import fun.reactions.model.Logic;
-import fun.reactions.model.activators.ActivationContext;
 import fun.reactions.model.activators.Activator;
-import fun.reactions.model.environment.Variable;
-import fun.reactions.model.environment.variables.EntityVariable;
+import fun.reactions.model.activators.type.ActivatorType;
+import fun.reactions.model.environment.context.ContextSchema;
 import fun.reactions.util.Utils;
 import fun.reactions.util.location.LocationUtils;
 import fun.reactions.util.mob.EntityUtils;
@@ -38,9 +37,20 @@ import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.Map;
+public class MobKillActivator extends Activator implements Activator.Matchable<MobKillActivator.Input> {
+    public static final ActivatorType.Typed<MobKillActivator, Input> TYPE =
+            ActivatorType.builder(MobKillActivator.class, "MOB_KILL", MobKillActivator::create)
+                    .schema(ContextSchema.<Input>builder()
+                            .player(Input::killer)
+                            .var("moblocation", i -> LocationUtils.locationToString(i.entity().getLocation()))
+                            .var("mobkiller", i -> i.killer() == null ? "" : i.killer().getName())
+                            .enumVar("mobtype", i -> i.entity().getType())
+                            .var("mobname", i -> EntityUtils.getEntityDisplayName(i.entity()))
+                            .enumVar("spawn_reason", i -> i.entity().getEntitySpawnReason())
+                            .entity("entity", Input::entity)
+                            .build())
+                    .build();
 
-public class MobKillActivator extends Activator {
     // TODO: EntityType
     private final String mobType;
     private final String mobName;
@@ -72,12 +82,12 @@ public class MobKillActivator extends Activator {
     }
 
     @Override
-    public boolean checkContext(@NotNull ActivationContext context) {
-        Context me = (Context) context;
-        if (mobType != null && !me.entity.getType().name().equals(mobType)) return false;
+    public boolean matches(@NotNull Input input) {
+        LivingEntity entity = input.entity();
+        if (mobType != null && !entity.getType().name().equals(mobType)) return false;
         if (mobName != null) {
-            if (mobName.isEmpty()) return me.entity.getCustomName() == null;
-            return mobName.equals(me.entity.getCustomName());
+            if (mobName.isEmpty()) return entity.getCustomName() == null;
+            return mobName.equals(entity.getCustomName());
         }
         return true;
     }
@@ -93,30 +103,5 @@ public class MobKillActivator extends Activator {
         return !Utils.isStringEmpty(mobType);
     }
 
-    public static class Context extends ActivationContext {
-        private final LivingEntity entity;
-
-        public Context(Player p, LivingEntity entity) {
-            super(p);
-            this.entity = entity;
-        }
-
-        @Override
-        public @NotNull Class<? extends Activator> getType() {
-            return MobKillActivator.class;
-        }
-
-        @Override
-        protected @NotNull Map<String, Variable> prepareVariables() {
-            return Map.of(
-                    CANCEL_EVENT, Variable.value(false),
-                    "moblocation", Variable.value(LocationUtils.locationToString(entity.getLocation())),
-                    "mobkiller", Variable.value(player == null ? "" : player.getName()),
-                    "mobtype", Variable.value(entity.getType()),
-                    "mobname", Variable.value(EntityUtils.getEntityDisplayName(entity)),
-                    "spawn_reason", Variable.value(entity.getEntitySpawnReason()),
-                    "entity", new EntityVariable(entity)
-            );
-        }
-    }
+    public record Input(@Nullable Player killer, @NotNull LivingEntity entity) { }
 }

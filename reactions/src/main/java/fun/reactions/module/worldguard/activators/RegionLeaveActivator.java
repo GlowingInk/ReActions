@@ -23,9 +23,9 @@
 package fun.reactions.module.worldguard.activators;
 
 import fun.reactions.model.Logic;
-import fun.reactions.model.activators.ActivationContext;
 import fun.reactions.model.activators.Activator;
 import fun.reactions.model.activators.Locatable;
+import fun.reactions.model.activators.type.ActivatorType;
 import fun.reactions.module.worldguard.external.RaWorldGuard;
 import fun.reactions.module.worldguard.external.WGBridge;
 import fun.reactions.util.Utils;
@@ -34,11 +34,14 @@ import fun.reactions.util.parameter.Parameters;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.configuration.ConfigurationSection;
-import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 
 @Aliased.Names({"RGLEAVE", "RG_LREAVE"})
-public class RegionLeaveActivator extends Activator implements Locatable {
+public class RegionLeaveActivator extends Activator implements Locatable, Activator.Matchable<RegionActivator.Input> {
+    public static final ActivatorType.Typed<RegionLeaveActivator, RegionActivator.Input> TYPE =
+            ActivatorType.builder(RegionLeaveActivator.class, "REGION_LEAVE", RegionLeaveActivator::create)
+                    .schema(RegionActivator.TYPE.getContextSchema())
+                    .build();
 
     private final String region;
 
@@ -55,9 +58,8 @@ public class RegionLeaveActivator extends Activator implements Locatable {
     }
 
     @Override
-    public boolean checkContext(@NotNull ActivationContext context) {
-        Context be = (Context) context;
-        return be.getRegion().equalsIgnoreCase(WGBridge.getFullRegionName(this.region));
+    public boolean matches(@NotNull RegionActivator.Input input) {
+        return input.region().equalsIgnoreCase(WGBridge.getFullRegionName(this.region));
     }
 
     public boolean isLocatedAt(Location loc) {
@@ -77,16 +79,5 @@ public class RegionLeaveActivator extends Activator implements Locatable {
     @Override
     public boolean isValid() {
         return !Utils.isStringEmpty(region);
-    }
-
-    public static class Context extends RegionActivator.Context {
-        public Context(Player player, String region) {
-            super(player, region);
-        }
-
-        @Override
-        public @NotNull Class<? extends Activator> getType() {
-            return RegionLeaveActivator.class;
-        }
     }
 }

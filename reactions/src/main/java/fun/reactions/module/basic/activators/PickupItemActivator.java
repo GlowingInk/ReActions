@@ -1,29 +1,35 @@
 package fun.reactions.module.basic.activators;
 
 import fun.reactions.model.Logic;
-import fun.reactions.model.activators.ActivationContext;
 import fun.reactions.model.activators.Activator;
-import fun.reactions.model.environment.Variable;
-import fun.reactions.model.environment.variables.ItemVariable;
-import fun.reactions.model.environment.variables.LocationVariable;
+import fun.reactions.model.activators.type.ActivatorType;
+import fun.reactions.model.environment.context.ContextSchema;
 import fun.reactions.util.item.VirtualItem;
 import fun.reactions.util.location.LocationUtils;
 import fun.reactions.util.parameter.Parameters;
-import org.bukkit.Location;
 import org.bukkit.configuration.ConfigurationSection;
-import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
-import org.bukkit.inventory.ItemStack;
+import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.Map;
 
 /**
  * @author MaxDikiy
  * @since 04/09/2017
  */
-public class PickupItemActivator extends Activator {
+public class PickupItemActivator extends Activator implements Activator.Matchable<EntityPickupItemEvent> {
+    public static final ActivatorType.Typed<PickupItemActivator, EntityPickupItemEvent> TYPE =
+            ActivatorType.builder(PickupItemActivator.class, "PICKUP_ITEM", PickupItemActivator::create)
+                    .schema(ContextSchema.<EntityPickupItemEvent>builder()
+                            .player(e -> e.getEntity() instanceof Player player ? player : null)
+                            .cancellable()
+                            .intVar("pickupdelay", e -> e.getItem().getPickupDelay(), (e, delay) -> e.getItem().setPickupDelay(delay))
+                            .item("item", e -> e.getItem().getItemStack(), (e, stack) -> e.getItem().setItemStack(stack), false)
+                            .var("droplocation", e -> LocationUtils.locationToString(e.getItem().getLocation()))
+                            .location("drop_location", e -> e.getItem().getLocation())
+                            .build())
+                    .build();
+
     private final VirtualItem item;
 
     private PickupItemActivator(Logic base, @Nullable String item) {
@@ -37,49 +43,12 @@ public class PickupItemActivator extends Activator {
     }
 
     @Override
-    public boolean checkContext(@NotNull ActivationContext context) {
-        Context pie = (Context) context;
-        return item.isSimilar(pie.item);
+    public boolean matches(@NotNull EntityPickupItemEvent event) {
+        return item.isSimilar(event.getItem().getItemStack());
     }
 
     @Override
     public void saveOptions(@NotNull ConfigurationSection cfg) {
         cfg.set("item", item.toString());
-    }
-
-    /**
-     * @author MaxDikiy
-     * @since 04/09/2017
-     */
-    public static class Context extends ActivationContext {
-        public static final String PICKUP_DELAY = "pickupdelay";
-        public static final String ITEM = "item";
-
-        private final Location dropLoc;
-        private final ItemStack item;
-        private final int pickupDelay;
-
-        public Context(Player p, Item item, int pickupDelay) {
-            super(p);
-            this.item = item.getItemStack();
-            this.pickupDelay = pickupDelay;
-            this.dropLoc = item.getLocation();
-        }
-
-        @Override
-        public @NotNull Class<? extends Activator> getType() {
-            return PickupItemActivator.class;
-        }
-
-        @Override
-        protected @NotNull Map<String, Variable> prepareVariables() {
-            return Map.of(
-                    CANCEL_EVENT, Variable.value(false),
-                    PICKUP_DELAY, Variable.value(pickupDelay),
-                    ITEM, new ItemVariable(item),
-                    "droplocation", Variable.value(LocationUtils.locationToString(dropLoc)),
-                    "drop_location", new LocationVariable(dropLoc)
-            );
-        }
     }
 }

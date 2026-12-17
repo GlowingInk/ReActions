@@ -2,7 +2,7 @@ package fun.reactions.menu;
 
 import fun.reactions.ReActions;
 import fun.reactions.model.environment.Variables;
-import fun.reactions.module.basic.ContextManager;
+import fun.reactions.module.basic.activators.FunctionActivator;
 import fun.reactions.util.ConfigUtils;
 import fun.reactions.util.parameter.Parameters;
 import ink.glowing.utils.hash.CaseInsensitive;
@@ -157,7 +157,7 @@ public final class MenuManager implements Listener {
         Player player = (Player) event.getWhoClicked();
         String activator = holder.menu().slot(slot).activator();
         if (!activator.isEmpty()) {
-            ContextManager.triggerFunction(player, Parameters.fromString(activator, "activator"), holder.variables());
+            FunctionActivator.trigger(player, Parameters.fromString(activator, "activator"), holder.variables());
         }
         if (holder.menu().closeOnClick()) {
             Bukkit.getScheduler().runTask(platform.getPlugin(), () -> {

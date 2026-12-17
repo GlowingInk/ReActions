@@ -1,5 +1,7 @@
 package fun.reactions.model.environment;
 
+import fun.reactions.ReActions;
+import fun.reactions.model.environment.context.ContextSchema;
 import fun.reactions.model.environment.variables.StructVariable;
 import fun.reactions.util.num.NumberUtils;
 import fun.reactions.util.parameter.Parameters;
@@ -16,7 +18,10 @@ import java.util.function.*;
 
 
 public class Variables {
-    private final Map<String, Variable> variables;
+    private final @Nullable ContextSchema<Object> schema;
+    private final @Nullable Object context;
+    private final @Nullable ReActions.Platform platform;
+    private @Nullable Map<String, Variable> customVars;
 
     @ApiStatus.Internal
     public Variables(@NotNull Map<String, Variable> variables) {
@@ -24,11 +29,48 @@ public class Variables {
     }
 
     private Variables(@NotNull Map<String, Variable> variables, boolean copy) {
-        this.variables = copy ? CaseInsensitive.newMap(variables) : variables;
+        this.schema = null;
+        this.context = null;
+        this.platform = null;
+        this.customVars = copy ? CaseInsensitive.newMap(variables) : variables;
     }
 
     public Variables() {
-        this.variables = CaseInsensitive.newMap();
+        this.schema = null;
+        this.context = null;
+        this.platform = null;
+    }
+
+    public <C> Variables(@NotNull ContextSchema<C> schema, @NotNull C context) {
+        this(schema, context, null);
+    }
+
+    @SuppressWarnings("unchecked")
+    public <C> Variables(
+            @NotNull ContextSchema<C> schema,
+            @NotNull C context,
+            @Nullable ReActions.Platform platform
+    ) {
+        this.schema = (ContextSchema<Object>) schema;
+        this.context = context;
+        this.platform = platform;
+    }
+
+    private @NotNull Map<String, Variable> customVarsWritable() {
+        if (customVars == null) {
+            customVars = CaseInsensitive.newMap();
+        }
+        return customVars;
+    }
+
+    private @NotNull Map<String, Variable> mergedView() {
+        if (schema == null || context == null) {
+            return customVars == null ? Map.of() : customVars;
+        }
+        Map<String, Variable> merged = CaseInsensitive.newMap();
+        schema.materialize(context, platform, merged);
+        if (customVars != null) merged.putAll(customVars);
+        return merged;
     }
 
     @ApiStatus.Internal
@@ -46,7 +88,7 @@ public class Variables {
 
     @ApiStatus.Internal
     public void writeConfiguration(@NotNull ConfigurationSection cfg) {
-        for (var entry : variables.entrySet()) {
+        for (var entry : mergedView().entrySet()) {
             writeVariable(cfg, entry.getKey(), entry.getValue());
         }
     }
@@ -75,9 +117,12 @@ public class Variables {
     }
 
     public @NotNull Map<String, Variable> forkMap() {
-        Map<String, Variable> forkedVars = CaseInsensitive.newMap(variables.size());
-        if (!variables.isEmpty()) {
-            for (var entry : variables.entrySet()) {
+        Map<String, Variable> forkedVars = CaseInsensitive.newMap();
+        if (schema != null && context != null) {
+            schema.materialize(context, platform, forkedVars);
+        }
+        if (customVars != null && !customVars.isEmpty()) {
+            for (var entry : customVars.entrySet()) {
                 forkedVars.put(entry.getKey(), entry.getValue().fork());
             }
         }
@@ -89,24 +134,63 @@ public class Variables {
     }
 
     private @NotNull Variable get(@NotNull String key) {
-        return variables.getOrDefault(key, Variable.EMPTY);
+        return customVars == null ? Variable.EMPTY : customVars.getOrDefault(key, Variable.EMPTY);
     }
 
     private @Nullable Variable getUnsafe(@NotNull String key) {
-        return variables.get(key);
+        return customVars == null ? null : customVars.get(key);
     }
 
     public @Nullable Variable getVariable(@NotNull String key) {
-        return getUnsafe(key);
+        Variable custom = getUnsafe(key);
+        if (custom != null) return custom;
+        if (schema != null && context != null) {
+            return schema.materializeOne(context, platform, key);
+        }
+        return null;
     }
 
     public @NotNull String getString(@NotNull String key) {
-        return get(key).get();
+        String val = getStringUnsafe(key);
+        return val == null ? "" : val;
     }
 
     public @Nullable String getStringUnsafe(@NotNull String key) {
-        Variable vari = getUnsafe(key);
-        return vari == null ? null : vari.get();
+        Variable custom = getUnsafe(key);
+        if (custom != null) return custom.get();
+        if (schema != null && context != null) {
+            return schema.resolve(context, platform, key);
+        }
+        return null;
+    }
+
+    public boolean has(@NotNull String path) {
+        int index = path.indexOf(':');
+        if (index == -1) {
+            if (customVars != null && customVars.containsKey(path)) return true;
+        } else if (customVars != null) {
+            Variable var = customVars.get(path.substring(0, index));
+            if (var != null) return var.has(path.substring(index + 1));
+            if (customVars.containsKey(path)) return true;
+        }
+        return schema != null && context != null && schema.has(context, platform, path);
+    }
+
+    public @Nullable String resolve(@NotNull String path) {
+        int index = path.indexOf(':');
+        if (index == -1) {
+            return getStringUnsafe(path);
+        }
+        String key = path.substring(0, index);
+        if (customVars != null) {
+            Variable var = customVars.get(key);
+            if (var != null) return var.resolve(path.substring(index + 1));
+        }
+        if (schema != null && context != null) {
+            String resolved = schema.resolve(context, platform, path);
+            if (resolved != null) return resolved;
+        }
+        return customVars != null ? getStringUnsafe(path) : null;
     }
 
     public <T> @NotNull Optional<T> changed(@NotNull String key, @NotNull Function<String, T> funct) {
@@ -114,7 +198,7 @@ public class Variables {
     }
 
     public @NotNull Optional<String> changedString(@NotNull String key) {
-        return variables.getOrDefault(key, Variable.EMPTY).changed();
+        return get(key).changed();
     }
 
     public @NotNull TriState changedBoolean(@NotNull String key) {
@@ -150,22 +234,60 @@ public class Variables {
     }
 
     public void setVariable(@NotNull String key, @NotNull Variable variable) {
-        variables.put(key, variable);
+        customVarsWritable().put(key, variable);
     }
 
     public void set(@NotNull String key, @Nullable String value) {
         if (value == null) {
-            variables.remove(key);
-        } else {
-            variables.put(key, variables.getOrDefault(key, Variable.EMPTY).set(value));
+            if (customVars != null) customVars.remove(key);
+            return;
         }
+        if (schema != null && context != null && schema.set(context, platform, key, value)) {
+            if (customVars != null) customVars.remove(key);
+            return;
+        }
+        Map<String, Variable> map = customVarsWritable();
+        map.put(key, map.getOrDefault(key, Variable.EMPTY).set(value));
+    }
+
+    public boolean setPath(@NotNull String path, @NotNull String value) {
+        int index = path.indexOf(':');
+        if (index == -1) {
+            set(path, value);
+            return true;
+        }
+        String rootKey = path.substring(0, index);
+        if (schema != null && context != null) {
+            if (schema.set(context, platform, path, value)) {
+                if (customVars != null) customVars.remove(path);
+                return true;
+            }
+            if (schema.isWritable(rootKey)) return false;
+        }
+        String subpath = path.substring(index + 1);
+        Map<String, Variable> map = customVarsWritable();
+        Variable root = map.get(rootKey);
+        if (root == null) {
+            Variable materialized = schema != null && context != null
+                    ? schema.materializeOne(context, platform, rootKey)
+                    : null;
+            if (materialized != null) {
+                if (!materialized.setChild(subpath, value)) return false;
+                map.put(rootKey, materialized);
+                return true;
+            }
+            root = new StructVariable("", new HashMap<>());
+            map.put(rootKey, root);
+        }
+        return root.setChild(subpath, value);
     }
 
     public @UnmodifiableView @NotNull Set<String> keys() {
-        return Collections.unmodifiableSet(variables.keySet());
+        return Collections.unmodifiableSet(mergedView().keySet());
     }
 
     public boolean isEmpty() {
-        return variables.isEmpty();
+        if (customVars != null && !customVars.isEmpty()) return false;
+        return schema == null || context == null || schema.isEmpty(context);
     }
 }

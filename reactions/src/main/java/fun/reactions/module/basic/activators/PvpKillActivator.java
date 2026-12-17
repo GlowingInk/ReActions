@@ -23,16 +23,27 @@
 package fun.reactions.module.basic.activators;
 
 import fun.reactions.model.Logic;
-import fun.reactions.model.activators.ActivationContext;
 import fun.reactions.model.activators.Activator;
-import fun.reactions.model.environment.Variable;
+import fun.reactions.model.activators.type.ActivatorType;
+import fun.reactions.model.environment.context.ContextSchema;
 import fun.reactions.util.parameter.Parameters;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.Map;
-
 public class PvpKillActivator extends Activator {
+    public static final ActivatorType.Typed<PvpKillActivator, Input> TYPE =
+            ActivatorType.<PvpKillActivator, Input>builder(
+                            PvpKillActivator.class,
+                            "PVP_KILL",
+                            PvpKillActivator::create,
+                            (_, _) -> true
+                    )
+                    .schema(ContextSchema.<Input>builder()
+                            .player(Input::killer)
+                            .var("targetplayer", i -> i.killed().getName())
+                            .build())
+                    .build();
+
     private PvpKillActivator(Logic base) {
         super(base);
     }
@@ -41,27 +52,5 @@ public class PvpKillActivator extends Activator {
         return new PvpKillActivator(base);
     }
 
-    @Override
-    public boolean checkContext(@NotNull ActivationContext context) {
-        return true;
-    }
-
-    public static class PvpKillContext extends ActivationContext {
-        private final Player killedPlayer;
-
-        public PvpKillContext(Player player, Player killedPlayer) {
-            super(player);
-            this.killedPlayer = killedPlayer;
-        }
-
-        @Override
-        public @NotNull Class<? extends Activator> getType() {
-            return PvpKillActivator.class;
-        }
-
-        @Override
-        protected @NotNull Map<String, Variable> prepareVariables() {
-            return Map.of("targetplayer", Variable.value(killedPlayer.getName()));
-        }
-    }
+    public record Input(@NotNull Player killer, @NotNull Player killed) { }
 }

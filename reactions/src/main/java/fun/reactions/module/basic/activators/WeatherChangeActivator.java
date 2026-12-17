@@ -1,19 +1,28 @@
 package fun.reactions.module.basic.activators;
 
 import fun.reactions.model.Logic;
-import fun.reactions.model.activators.ActivationContext;
 import fun.reactions.model.activators.Activator;
-import fun.reactions.model.environment.Variable;
+import fun.reactions.model.activators.type.ActivatorType;
+import fun.reactions.model.environment.context.ContextSchema;
 import fun.reactions.util.naming.Aliased;
 import fun.reactions.util.parameter.Parameters;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.event.weather.WeatherChangeEvent;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.Locale;
-import java.util.Map;
 
 @Aliased.Names("WEATHER")
-public class WeatherChangeActivator extends Activator {
+public class WeatherChangeActivator extends Activator implements Activator.Matchable<WeatherChangeEvent> {
+    public static final ActivatorType.Typed<WeatherChangeActivator, WeatherChangeEvent> TYPE =
+            ActivatorType.builder(WeatherChangeActivator.class, "WEATHER_CHANGE", WeatherChangeActivator::create)
+                    .schema(ContextSchema.<WeatherChangeEvent>builder()
+                            .cancellable()
+                            .var("world", e -> e.getWorld().getName())
+                            .var("weather", e -> e.toWeatherState() ? "RAINING" : "CLEAR")
+                            .build())
+                    .build();
+
     private final String world;
     private final WeatherState state;
 
@@ -24,11 +33,10 @@ public class WeatherChangeActivator extends Activator {
     }
 
     @Override
-    public boolean checkContext(@NotNull ActivationContext context) {
-        Context storage = (Context) context;
-        if (world != null && !storage.world.equalsIgnoreCase(world)) return false;
+    public boolean matches(@NotNull WeatherChangeEvent event) {
+        if (world != null && !event.getWorld().getName().equalsIgnoreCase(world)) return false;
         if (state == WeatherState.ANY) return true;
-        return storage.raining == (state == WeatherState.RAINING);
+        return event.toWeatherState() == (state == WeatherState.RAINING);
     }
 
     @Override
@@ -52,31 +60,6 @@ public class WeatherChangeActivator extends Activator {
                 case "CLEAR", "SUN" -> CLEAR;
                 default -> ANY;
             };
-        }
-    }
-
-    public static class Context extends ActivationContext {
-        private final String world;
-        private final boolean raining;
-
-        public Context(String world, boolean raining) {
-            super(null);
-            this.world = world;
-            this.raining = raining;
-        }
-
-        @Override
-        protected @NotNull Map<String, Variable> prepareVariables() {
-            return Map.of(
-                    CANCEL_EVENT, Variable.value(false),
-                    "world", Variable.value(world),
-                    "weather", Variable.value(raining ? "RAINING" : "CLEAR")
-            );
-        }
-
-        @Override
-        public @NotNull Class<? extends Activator> getType() {
-            return WeatherChangeActivator.class;
         }
     }
 }

@@ -18,7 +18,7 @@ import java.util.*;
  */
 public final class EntityUtils {
 
-    private EntityUtils() {}
+    private EntityUtils() { }
 
     /**
      * Get maximal health of entity

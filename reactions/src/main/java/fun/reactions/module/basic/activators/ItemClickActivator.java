@@ -23,25 +23,33 @@
 package fun.reactions.module.basic.activators;
 
 import fun.reactions.model.Logic;
-import fun.reactions.model.activators.ActivationContext;
 import fun.reactions.model.activators.Activator;
-import fun.reactions.model.environment.Variable;
-import fun.reactions.model.environment.variables.ItemVariable;
+import fun.reactions.model.activators.type.ActivatorType;
+import fun.reactions.model.environment.context.ContextSchema;
 import fun.reactions.util.enums.HandType;
 import fun.reactions.util.item.ItemUtils;
 import fun.reactions.util.item.VirtualItem;
 import fun.reactions.util.parameter.Parameters;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
+import org.bukkit.event.Cancellable;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.HashMap;
-import java.util.Map;
+public class ItemClickActivator extends Activator implements Activator.Matchable<ItemClickActivator.Input> {
+    public static final ActivatorType.Typed<ItemClickActivator, Input> TYPE =
+            ActivatorType.builder(ItemClickActivator.class, "ITEM_CLICK", ItemClickActivator::create)
+                    .schema(ContextSchema.<Input>builder()
+                            .player(Input::player)
+                            .cancellable()
+                            .var("hand", i -> i.hand() == EquipmentSlot.HAND ? "MAIN" : "SECOND")
+                            .item("item", Input::item)
+                            .optionalVar("item-str", i -> i.item() == null ? null : ItemUtils.toDisplayString(i.item()))
+                            .build())
+                    .build();
 
-public class ItemClickActivator extends Activator {
     private final VirtualItem item;
     private final HandType hand;
 
@@ -58,9 +66,8 @@ public class ItemClickActivator extends Activator {
     }
 
     @Override
-    public boolean checkContext(@NotNull ActivationContext context) {
-        Context ie = (Context) context;
-        return hand.isValidFor(ie.hand) && item.isSimilar(ie.item);
+    public boolean matches(@NotNull Input input) {
+        return hand.isValidFor(input.hand()) && item.isSimilar(input.item());
     }
 
     @Override
@@ -69,31 +76,38 @@ public class ItemClickActivator extends Activator {
         cfg.set("hand", hand.name());
     }
 
-    public static class Context extends ActivationContext {
+    public static final class Input implements Cancellable {
+        private final Player player;
+        private final @Nullable ItemStack item;
         private final EquipmentSlot hand;
-        private final ItemStack item;
+        private boolean cancelled;
 
-        public Context(Player p, ItemStack item, EquipmentSlot hand) {
-            super(p);
+        public Input(@NotNull Player player, @Nullable ItemStack item, @NotNull EquipmentSlot hand) {
+            this.player = player;
             this.item = item;
             this.hand = hand;
         }
 
-        @Override
-        public @NotNull Class<? extends Activator> getType() {
-            return ItemClickActivator.class;
+        public @NotNull Player player() {
+            return player;
+        }
+
+        public @Nullable ItemStack item() {
+            return item;
+        }
+
+        public @NotNull EquipmentSlot hand() {
+            return hand;
         }
 
         @Override
-        protected @NotNull Map<String, Variable> prepareVariables() {
-            Map<String, Variable> vars = new HashMap<>();
-            vars.put(CANCEL_EVENT, Variable.value(false));
-            vars.put("hand", Variable.value(hand == EquipmentSlot.HAND ? "MAIN" : "SECOND"));
-            if (item != null) {
-                vars.put("item", new ItemVariable(item));
-                vars.put("item-str", Variable.lazy(() -> ItemUtils.toDisplayString(item)));
-            }
-            return vars;
+        public boolean isCancelled() {
+            return cancelled;
+        }
+
+        @Override
+        public void setCancelled(boolean cancel) {
+            this.cancelled = cancel;
         }
     }
 }

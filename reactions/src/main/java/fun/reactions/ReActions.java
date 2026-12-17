@@ -25,7 +25,7 @@ import java.io.File;
 public final class ReActions {
     private static Platform platform;
 
-    private ReActions() {}
+    private ReActions() { }
 
     public static void setPlatform(@NotNull Platform platform) {
         if (ReActions.platform != null) {

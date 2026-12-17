@@ -8,7 +8,7 @@ import java.util.function.DoublePredicate;
  * A collection of useful number predicates
  */
 public final class Is {
-    private Is() {}
+    private Is() { }
 
     /**
      * Checks if number is positive

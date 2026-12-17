@@ -6,7 +6,6 @@ import fun.reactions.model.activators.type.ActivatorType;
 import fun.reactions.model.activity.actions.Action;
 import fun.reactions.model.activity.flags.Flag;
 import fun.reactions.module.Module;
-import fun.reactions.module.basic.ContextManager;
 import fun.reactions.module.worldguard.actions.BlockFillAction;
 import fun.reactions.module.worldguard.actions.ClearRegionAction;
 import fun.reactions.module.worldguard.activators.RegionActivator;
@@ -35,7 +34,8 @@ public class WorldGuardModule implements
     @Override
     public void onRegister(@NotNull ReActions.Platform platform) {
         RaWorldGuard.init();
-        platform.getMovement().registerHandler(ContextManager::triggerAllRegions);
+        platform.getConfiguration().register(cfg -> RaWorldGuard.setRecheck(cfg.reactionsCfg().worldguardRecheck()));
+        platform.getMovement().registerHandler(RaWorldGuard::triggerAllRegions);
     }
 
     @Override
@@ -51,9 +51,9 @@ public class WorldGuardModule implements
     @Override
     public @NotNull Collection<ActivatorType> getActivatorTypes() {
         return List.of(
-                ActivatorType.of(RegionActivator.class, "REGION", RegionActivator::create),
-                ActivatorType.of(RegionEnterActivator.class, "REGION_ENTER", RegionEnterActivator::create),
-                ActivatorType.of(RegionLeaveActivator.class, "REGION_LEAVE", RegionLeaveActivator::create)
+                RegionActivator.TYPE,
+                RegionEnterActivator.TYPE,
+                RegionLeaveActivator.TYPE
         );
     }
 

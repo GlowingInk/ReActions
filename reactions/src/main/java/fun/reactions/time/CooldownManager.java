@@ -39,7 +39,7 @@ public final class CooldownManager { // TODO Requires refactoring
 
     private static final Object2LongMap<String> cooldowns = new Object2LongOpenHashMap<>();
 
-    private CooldownManager() {}
+    private CooldownManager() { }
 
     public static void save() {
         YamlConfiguration cfg = new YamlConfiguration();

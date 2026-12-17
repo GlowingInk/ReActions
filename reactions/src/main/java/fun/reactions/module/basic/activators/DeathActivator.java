@@ -23,10 +23,9 @@
 package fun.reactions.module.basic.activators;
 
 import fun.reactions.model.Logic;
-import fun.reactions.model.activators.ActivationContext;
 import fun.reactions.model.activators.Activator;
-import fun.reactions.model.environment.Variable;
-import fun.reactions.model.environment.variables.EntityVariable;
+import fun.reactions.model.activators.type.ActivatorType;
+import fun.reactions.model.environment.context.ContextSchema;
 import fun.reactions.util.enums.DeathCause;
 import fun.reactions.util.mob.EntityUtils;
 import fun.reactions.util.parameter.Parameters;
@@ -34,11 +33,19 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
-import java.util.HashMap;
-import java.util.Map;
-
-public class DeathActivator extends Activator {
+public class DeathActivator extends Activator implements Activator.Matchable<DeathActivator.Input> {
+    public static final ActivatorType.Typed<DeathActivator, Input> TYPE =
+            ActivatorType.builder(DeathActivator.class, "DEATH", DeathActivator::create)
+                    .schema(ContextSchema.<Input>builder()
+                            .player(Input::player)
+                            .enumVar("cause", Input::cause)
+                            .optionalVar("killer-type", i -> i.killer() == null ? null : i.killer().getType().name())
+                            .optionalVar("killer-name", i -> i.killer() == null ? null : EntityUtils.getEntityDisplayName(i.killer()))
+                            .entity("killer", Input::killer)
+                            .build())
+                    .build();
 
     private final DeathCause deathCause;
 
@@ -53,9 +60,8 @@ public class DeathActivator extends Activator {
     }
 
     @Override
-    public boolean checkContext(@NotNull ActivationContext context) {
-        Context de = (Context) context;
-        return this.deathCause == DeathCause.ANY || de.cause == this.deathCause;
+    public boolean matches(@NotNull Input input) {
+        return this.deathCause == DeathCause.ANY || input.cause() == this.deathCause;
     }
 
     @Override
@@ -63,32 +69,9 @@ public class DeathActivator extends Activator {
         cfg.set("death-cause", this.deathCause != null ? this.deathCause.name() : "PVP");
     }
 
-    public static class Context extends ActivationContext {
-
-        private final LivingEntity killer;
-        private final DeathCause cause;
-
-        public Context(LivingEntity killer, Player player, DeathCause deathCause) {
-            super(player);
-            this.killer = killer;
-            this.cause = killer != null ? deathCause : DeathCause.OTHER;
-        }
-
-        @Override
-        public @NotNull Class<? extends Activator> getType() {
-            return DeathActivator.class;
-        }
-
-        @Override
-        protected @NotNull Map<String, Variable> prepareVariables() {
-            Map<String, Variable> vars = new HashMap<>();
-            vars.put("cause", Variable.value(cause.name()));
-            if (killer != null) {
-                vars.put("killer-type", Variable.value(killer.getType()));
-                vars.put("killer-name", Variable.value(EntityUtils.getEntityDisplayName(killer)));
-                vars.put("killer", new EntityVariable(killer));
-            }
-            return vars;
+    public record Input(@Nullable LivingEntity killer, @NotNull Player player, @NotNull DeathCause cause) {
+        public Input {
+            if (killer == null) cause = DeathCause.OTHER;
         }
     }
 }

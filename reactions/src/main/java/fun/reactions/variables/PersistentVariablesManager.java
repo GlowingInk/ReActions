@@ -23,7 +23,10 @@
 package fun.reactions.variables;
 
 import fun.reactions.ReActions;
-import fun.reactions.module.basic.ContextManager;
+import fun.reactions.module.basic.activators.VariableActivator;
+import fun.reactions.util.Utils;
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -61,7 +64,7 @@ public final class PersistentVariablesManager {
             storage.saveVariable(ownerKey, varKey, value);
             return ownerVars;
         });
-        ContextManager.triggerVariable(var, owner, value, prev[0] == null ? "" : prev[0]);
+        triggerVariable(var, owner, value, prev[0] == null ? "" : prev[0]);
     }
 
     public boolean removeVariable(@Nullable String player, @NotNull String var) {
@@ -75,8 +78,18 @@ public final class PersistentVariablesManager {
             return ownerVars.isEmpty() ? null : ownerVars;
         });
         if (prev[0] == null) return false;
-        ContextManager.triggerVariable(var, owner, "", prev[0]);
+        triggerVariable(var, owner, "", prev[0]);
         return true;
+    }
+
+    private void triggerVariable(@NotNull String var, @Nullable String playerName, @NotNull String newValue, @NotNull String prevValue) {
+        if (newValue.equalsIgnoreCase(prevValue)) return;
+        Player player = null;
+        if (!Utils.isStringEmpty(playerName)) {
+            player = Bukkit.getPlayerExact(playerName);
+            if (player == null) return;
+        }
+        rea.getActivators().activate(VariableActivator.TYPE, new VariableActivator.Input(player, var, newValue, prevValue));
     }
 
     public int size() {

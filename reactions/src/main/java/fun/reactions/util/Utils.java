@@ -46,7 +46,7 @@ public final class Utils {
     private static final Pattern HEX_COLOR = Pattern.compile("#([a-fA-F\\d]{6})");
     private static final Pattern BYTE_COLOR = Pattern.compile("(\\d{1,3}),(\\d{1,3}),(\\d{1,3})");
 
-    private Utils() {}
+    private Utils() { }
 
     public static boolean isKeySimilar(@NotNull Key key, @NotNull String keyStr) {
         return key.value().equalsIgnoreCase(keyStr) || key.asString().equalsIgnoreCase(keyStr);

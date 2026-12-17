@@ -23,11 +23,10 @@
 package fun.reactions.module.basic.activators;
 
 import fun.reactions.model.Logic;
-import fun.reactions.model.activators.ActivationContext;
 import fun.reactions.model.activators.Activator;
 import fun.reactions.model.activators.Locatable;
-import fun.reactions.model.environment.Variable;
-import fun.reactions.model.environment.variables.BlockVariable;
+import fun.reactions.model.activators.type.ActivatorType;
+import fun.reactions.model.environment.context.ContextSchema;
 import fun.reactions.util.Utils;
 import fun.reactions.util.block.VirtualBlockData;
 import fun.reactions.util.enums.ClickType;
@@ -37,14 +36,22 @@ import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.configuration.ConfigurationSection;
-import org.bukkit.entity.Player;
+import org.bukkit.event.block.Action;
+import org.bukkit.event.player.PlayerEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.HashMap;
-import java.util.Map;
-
 // TODO Add Hand
-public class BlockClickActivator extends Activator implements Locatable {
+public class BlockClickActivator extends Activator implements Locatable, Activator.Matchable<PlayerInteractEvent> {
+    public static final ActivatorType.Typed<BlockClickActivator, PlayerInteractEvent> TYPE =
+            ActivatorType.builder(BlockClickActivator.class, "BLOCK_CLICK", BlockClickActivator::create)
+                    .schema(ContextSchema.<PlayerInteractEvent>builder()
+                            .player(PlayerEvent::getPlayer)
+                            .cancellable()
+                            .flatBlock(PlayerInteractEvent::getClickedBlock)
+                            .build())
+                    .build();
+
     private final VirtualBlockData blockData;
     private final String blockLocation;
     private final ClickType click;
@@ -64,11 +71,10 @@ public class BlockClickActivator extends Activator implements Locatable {
     }
 
     @Override
-    public boolean checkContext(@NotNull ActivationContext context) {
-        Context bce = (Context) context;
-        if (bce.block == null) return false;
-        if (!isActivatorBlock(bce.block)) return false;
-        return click.checkRight(!bce.leftClick);
+    public boolean matches(@NotNull PlayerInteractEvent event) {
+        Block block = event.getClickedBlock();
+        if (block == null || !isActivatorBlock(block)) return false;
+        return click.checkRight(event.getAction() != Action.LEFT_CLICK_BLOCK);
     }
 
     private boolean isActivatorBlock(Block block) {
@@ -109,27 +115,4 @@ public class BlockClickActivator extends Activator implements Locatable {
         return (this.blockType == null || this.blockType.isEmpty()) && (this.blockLocation == null || this.blockLocation.isEmpty());
     }
     */
-
-    public static class Context extends ActivationContext {
-        private final Block block;
-        private final boolean leftClick;
-
-        public Context(Player p, Block block, boolean leftClick) {
-            super(p);
-            this.block = block;
-            this.leftClick = leftClick;
-        }
-
-        @Override
-        public @NotNull Class<? extends Activator> getType() {
-            return BlockClickActivator.class;
-        }
-
-        @Override
-        protected @NotNull Map<String, Variable> prepareVariables() {
-            Map<String, Variable> vars = new HashMap<>(BlockVariable.flatVars(block));
-            vars.put(CANCEL_EVENT, Variable.value(false));
-            return vars;
-        }
-    }
 }

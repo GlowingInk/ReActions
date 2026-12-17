@@ -30,33 +30,20 @@ import ink.glowing.utils.hash.CaseInsensitive;
 import org.bukkit.Location;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
-import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 
 // TODO Refactor
 @Deprecated
 public final class LocationHolder {
-    private static final Map<String, Location> locs = new HashMap<>();
     private static final Map<String, RealPosition> tports = CaseInsensitive.newLinkedMap();
 
-    private LocationHolder() {}
-
-    public static void hold(Player p, Location loc) {
-        if (p == null) return;
-        if (loc == null) loc = p.getTargetBlock(null, 100).getLocation();
-        locs.put(p.getName(), loc);
-    }
-
-    public static Location getHeld(Player p) {
-        return locs.get(p.getName());
-    }
+    private LocationHolder() { }
 
     public static void saveLocs() {
         if (!tports.isEmpty()) {

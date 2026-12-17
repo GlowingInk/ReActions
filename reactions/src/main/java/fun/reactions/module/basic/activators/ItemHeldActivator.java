@@ -1,27 +1,45 @@
 package fun.reactions.module.basic.activators;
 
 import fun.reactions.model.Logic;
-import fun.reactions.model.activators.ActivationContext;
 import fun.reactions.model.activators.Activator;
-import fun.reactions.model.environment.Variable;
-import fun.reactions.model.environment.variables.ItemVariable;
-import fun.reactions.model.environment.variables.ReferenceVariable;
+import fun.reactions.model.activators.type.ActivatorType;
+import fun.reactions.model.environment.context.ContextSchema;
 import fun.reactions.util.item.ItemUtils;
 import fun.reactions.util.item.VirtualItem;
 import fun.reactions.util.parameter.Parameters;
 import org.bukkit.configuration.ConfigurationSection;
-import org.bukkit.entity.Player;
+import org.bukkit.event.player.PlayerEvent;
+import org.bukkit.event.player.PlayerItemHeldEvent;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.HashMap;
-import java.util.Map;
 
 /**
  * @author MaxDikiy
  * @since 11/11/2017
  */
-public class ItemHeldActivator extends Activator {
+public class ItemHeldActivator extends Activator implements Activator.Matchable<PlayerItemHeldEvent> {
+    public static final ActivatorType.Typed<ItemHeldActivator, PlayerItemHeldEvent> TYPE =
+            ActivatorType.builder(ItemHeldActivator.class, "ITEM_HELD", ItemHeldActivator::create)
+                    .schema(ContextSchema.<PlayerItemHeldEvent>builder()
+                            .player(PlayerEvent::getPlayer)
+                            .cancellable()
+                            .intVar("slotnew", e -> e.getNewSlot() + 1)
+                            .intVar("slotprev", e -> e.getPreviousSlot() + 1)
+                            .item("item_new", e -> e.getPlayer().getInventory().getItem(e.getNewSlot()))
+                            .alias("itemnew", "item_new")
+                            .optionalVar("itemnew-str", e -> {
+                                ItemStack item = e.getPlayer().getInventory().getItem(e.getNewSlot());
+                                return item == null ? null : ItemUtils.toDisplayString(item);
+                            })
+                            .item("item_prev", e -> e.getPlayer().getInventory().getItem(e.getPreviousSlot()))
+                            .alias("itemprev", "item_prev")
+                            .optionalVar("itemprev-str", e -> {
+                                ItemStack item = e.getPlayer().getInventory().getItem(e.getPreviousSlot());
+                                return item == null ? null : ItemUtils.toDisplayString(item);
+                            })
+                            .build())
+                    .build();
+
     private final int slotPrev;
     private final int slotNew;
     private final VirtualItem virtualItemNew;
@@ -36,7 +54,8 @@ public class ItemHeldActivator extends Activator {
     }
 
     public static ItemHeldActivator create(Logic base, Parameters param) {
-        return new ItemHeldActivator(base,
+        return new ItemHeldActivator(
+                base,
                 base.getPlatform().getItems().fromString(param.getString("item-prev", null)),
                 base.getPlatform().getItems().fromString(param.getString("item-new", null)),
                 param.getInteger("slot-prev", 1) - 1,
@@ -45,15 +64,14 @@ public class ItemHeldActivator extends Activator {
     }
 
     @Override
-    public boolean checkContext(@NotNull ActivationContext context) {
-        Context ihe = (Context) context;
-        ItemStack itemNew = ihe.newItem;
-        ItemStack itemPrev = ihe.previousItem;
+    public boolean matches(@NotNull PlayerItemHeldEvent event) {
+        ItemStack itemNew = event.getPlayer().getInventory().getItem(event.getNewSlot());
+        ItemStack itemPrev = event.getPlayer().getInventory().getItem(event.getPreviousSlot());
         if (!virtualItemNew.isSimilar(itemNew) || !virtualItemPrev.isSimilar(itemPrev)) {
             return false;
         }
-        return (slotNew < 0 || slotNew == ihe.newSlot) &&
-                (slotPrev < 0 || slotPrev == ihe.previousSlot);
+        return (slotNew < 0 || slotNew == event.getNewSlot()) &&
+                (slotPrev < 0 || slotPrev == event.getPreviousSlot());
     }
 
     @Override
@@ -62,50 +80,5 @@ public class ItemHeldActivator extends Activator {
         cfg.set("item-prev", virtualItemPrev.asString());
         cfg.set("slot-new", slotNew + 1);
         cfg.set("slot-prev", slotPrev + 1);
-    }
-
-    /**
-     * @author MaxDikiy
-     * @since 11/11/2017
-     */
-    public static class Context extends ActivationContext {
-        private final int newSlot;
-        private final int previousSlot;
-        private final ItemStack newItem;
-        private final ItemStack previousItem;
-
-        public Context(Player player, int newSlot, int previousSlot) {
-            super(player);
-            this.newSlot = newSlot;
-            this.previousSlot = previousSlot;
-            this.newItem = this.player.getInventory().getItem(newSlot);
-            this.previousItem = this.player.getInventory().getItem(previousSlot);
-        }
-
-        @Override
-        public @NotNull Class<? extends Activator> getType() {
-            return ItemHeldActivator.class;
-        }
-
-        @Override
-        protected @NotNull Map<String, Variable> prepareVariables() {
-            Map<String, Variable> vars = new HashMap<>();
-            vars.put(CANCEL_EVENT, Variable.value(false));
-            vars.put("slotnew", Variable.value(newSlot + 1));
-            vars.put("slotprev", Variable.value(previousSlot + 1));
-            if (newItem != null) {
-                ItemVariable itemNew = new ItemVariable(newItem);
-                vars.put("itemnew", new ReferenceVariable(itemNew));
-                vars.put("itemnew-str", Variable.lazy(() -> ItemUtils.toDisplayString(newItem)));
-                vars.put("item_new", itemNew);
-            }
-            if (previousItem != null) {
-                ItemVariable itemPrev = new ItemVariable(previousItem);
-                vars.put("itemprev", new ReferenceVariable(itemPrev));
-                vars.put("itemprev-str", Variable.lazy(() -> ItemUtils.toDisplayString(previousItem)));
-                vars.put("item_prev", itemPrev);
-            }
-            return vars;
-        }
     }
 }

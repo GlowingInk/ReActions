@@ -29,9 +29,13 @@ import fun.reactions.model.activators.ActivatorsManager;
 import fun.reactions.module.worldguard.activators.RegionActivator;
 import fun.reactions.module.worldguard.activators.RegionEnterActivator;
 import fun.reactions.module.worldguard.activators.RegionLeaveActivator;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
+import org.bukkit.metadata.FixedMetadataValue;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.HashSet;
 import java.util.List;
@@ -42,9 +46,77 @@ public class RaWorldGuard {
 
     private static WGBridge bridge = null;
     private static Set<String> regionActivators = null;
+    private static int worldguardRecheck;
 
     public static void init() {
         bridge = new WGBridge();
+    }
+
+    public static void setRecheck(int recheck) {
+        worldguardRecheck = recheck;
+    }
+
+    public static void triggerAllRegions(@NotNull Player player, @Nullable Location from, @NotNull Location to) {
+        if (!isConnected()) return;
+        Bukkit.getScheduler().runTaskLaterAsynchronously(ReActions.getPlugin(), () -> {
+            Set<String> regionsTo = getRegions(to);
+            Set<String> regionsFrom = getRegions(from);
+            Bukkit.getScheduler().runTask(ReActions.getPlugin(), () -> {
+                triggerRegion(player, regionsTo);
+                triggerRgEnter(player, regionsTo, regionsFrom);
+                triggerRgLeave(player, regionsTo, regionsFrom);
+            });
+        }, 1);
+    }
+
+    private static void triggerRgEnter(Player player, Set<String> regionTo, Set<String> regionFrom) {
+        if (regionTo.isEmpty()) return;
+        for (String rg : regionTo) {
+            if (!regionFrom.contains(rg)) {
+                ReActions.getActivators().activate(RegionEnterActivator.TYPE, new RegionActivator.Input(player, rg));
+            }
+        }
+    }
+
+    private static void triggerRgLeave(Player player, Set<String> regionTo, Set<String> regionFrom) {
+        if (regionFrom.isEmpty()) return;
+        for (String rg : regionFrom) {
+            if (!regionTo.contains(rg)) {
+                ReActions.getActivators().activate(RegionLeaveActivator.TYPE, new RegionActivator.Input(player, rg));
+            }
+        }
+    }
+
+    private static void triggerRegion(Player player, Set<String> to) {
+        if (to.isEmpty()) return;
+        for (String region : to) {
+            setFutureRegionCheck(player.getName(), region, false);
+        }
+    }
+
+    private static void setFutureRegionCheck(String playerName, String region, boolean repeat) {
+        Player player = Bukkit.getPlayerExact(playerName);
+        if (player == null || !player.isOnline() || player.isDead()) return;
+        if (!isPlayerInRegion(player, region)) return;
+        String rg = "rg-" + region;
+        if (!isTimeToRaiseEvent(player, rg, worldguardRecheck, repeat)) return;
+
+        ReActions.getActivators().activate(RegionActivator.TYPE, new RegionActivator.Input(player, region));
+        Bukkit.getScheduler().runTaskLater(
+                ReActions.getPlugin(),
+                () -> setFutureRegionCheck(playerName, region, true),
+                20L * worldguardRecheck
+        );
+    }
+
+    private static boolean isTimeToRaiseEvent(Player p, String id, int seconds, boolean repeat) {
+        long curTime = System.currentTimeMillis();
+        long prevTime = p.hasMetadata("reactions-rchk-" + id)
+                ? p.getMetadata("reactions-rchk-" + id).getFirst().asLong()
+                : 0;
+        boolean needUpdate = repeat || ((curTime - prevTime) >= (1000L * seconds));
+        if (needUpdate) p.setMetadata("reactions-rchk-" + id, new FixedMetadataValue(ReActions.getPlugin(), curTime));
+        return needUpdate;
     }
 
     public static void updateRegionCache() {

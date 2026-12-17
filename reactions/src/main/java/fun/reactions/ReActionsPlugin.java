@@ -38,7 +38,6 @@ import fun.reactions.model.activators.type.ActivatorTypesRegistry;
 import fun.reactions.model.activity.ActivitiesRegistry;
 import fun.reactions.module.ModulesRegistry;
 import fun.reactions.module.basic.BasicModule;
-import fun.reactions.module.basic.ContextManager;
 import fun.reactions.module.papi.PapiModule;
 import fun.reactions.module.vault.VaultModule;
 import fun.reactions.module.worldedit.WorldEditModule;
@@ -91,7 +90,6 @@ public class ReActionsPlugin extends JavaPlugin implements ReActions.Platform {
         saveDefaultConfig();
         configuration.load(getConfig());
         configuration.register(PushBack::acceptReload);
-        configuration.register(ContextManager::acceptReload);
         this.moveListener = new MoveListener(this, movementRegistry);
         configuration.register(moveListener);
         this.variablesManager = new PersistentVariablesManager(this);

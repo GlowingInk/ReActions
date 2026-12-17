@@ -23,9 +23,10 @@
 package fun.reactions.module.worldguard.activators;
 
 import fun.reactions.model.Logic;
-import fun.reactions.model.activators.ActivationContext;
 import fun.reactions.model.activators.Activator;
 import fun.reactions.model.activators.Locatable;
+import fun.reactions.model.activators.type.ActivatorType;
+import fun.reactions.model.environment.context.ContextSchema;
 import fun.reactions.module.worldguard.external.RaWorldGuard;
 import fun.reactions.module.worldguard.external.WGBridge;
 import fun.reactions.util.Utils;
@@ -39,7 +40,13 @@ import org.jetbrains.annotations.NotNull;
 
 // TODO: Maybe it should work like Cuboid activator instead of using different activators just for one check
 @Aliased.Names("RG")
-public class RegionActivator extends Activator implements Locatable {
+public class RegionActivator extends Activator implements Locatable, Activator.Matchable<RegionActivator.Input> {
+    public static final ActivatorType.Typed<RegionActivator, Input> TYPE =
+            ActivatorType.builder(RegionActivator.class, "REGION", RegionActivator::create)
+                    .schema(ContextSchema.<Input>builder()
+                            .player(Input::player)
+                            .build())
+                    .build();
 
     private final String region;
 
@@ -56,9 +63,8 @@ public class RegionActivator extends Activator implements Locatable {
     }
 
     @Override
-    public boolean checkContext(@NotNull ActivationContext context) {
-        Context be = (Context) context;
-        return be.getRegion().equalsIgnoreCase(WGBridge.getFullRegionName(this.region));
+    public boolean matches(@NotNull Input input) {
+        return input.region().equalsIgnoreCase(WGBridge.getFullRegionName(this.region));
     }
 
     public boolean isLocatedAt(Location loc) {
@@ -80,22 +86,5 @@ public class RegionActivator extends Activator implements Locatable {
         return !Utils.isStringEmpty(region);
     }
 
-    public static class Context extends ActivationContext {
-
-        private final String region;
-
-        public Context(Player player, String region) {
-            super(player);
-            this.region = region;
-        }
-
-        @Override
-        public @NotNull Class<? extends Activator> getType() {
-            return RegionActivator.class;
-        }
-
-        public String getRegion() {
-            return this.region;
-        }
-    }
+    public record Input(@NotNull Player player, @NotNull String region) { }
 }

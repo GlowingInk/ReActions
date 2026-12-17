@@ -1,25 +1,36 @@
 package fun.reactions.module.basic.activators;
 
 import fun.reactions.model.Logic;
-import fun.reactions.model.activators.ActivationContext;
 import fun.reactions.model.activators.Activator;
-import fun.reactions.model.environment.Variable;
+import fun.reactions.model.activators.type.ActivatorType;
+import fun.reactions.model.environment.context.ContextSchema;
 import fun.reactions.util.enums.DamageType;
 import fun.reactions.util.parameter.Parameters;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
+import org.bukkit.event.entity.EntityDamageByBlockEvent;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.HashMap;
-import java.util.Map;
 
 /**
  * @author MaxDikiy
  * @since 23/07/2017
  */
 // TODO: Assemble to one activator
-public class DamageActivator extends Activator {
+public class DamageActivator extends Activator implements Activator.Matchable<EntityDamageEvent> {
+    public static final ActivatorType.Typed<DamageActivator, EntityDamageEvent> TYPE =
+            ActivatorType.builder(DamageActivator.class, "DAMAGE", DamageActivator::create)
+                    .schema(ContextSchema.<EntityDamageEvent>builder()
+                            .player(e -> e.getEntity() instanceof Player p ? p : null)
+                            .cancellable()
+                            .doubleVar("damage", EntityDamageEvent::getDamage, EntityDamageEvent::setDamage)
+                            .doubleVar("final_damage", EntityDamageEvent::getFinalDamage)
+                            .enumVar("cause", EntityDamageEvent::getCause)
+                            .var("source", DamageActivator::damageSource)
+                            .build())
+                    .build();
+
     private final String damageCause;
     private final DamageType source;
 
@@ -35,11 +46,15 @@ public class DamageActivator extends Activator {
         return new DamageActivator(base, cause, source);
     }
 
+    private static String damageSource(EntityDamageEvent event) {
+        return event instanceof EntityDamageByEntityEvent ? "ENTITY"
+                : event instanceof EntityDamageByBlockEvent ? "BLOCK"
+                : "OTHER";
+    }
+
     @Override
-    public boolean checkContext(@NotNull ActivationContext context) {
-        Context de = (Context) context;
-        if (!damageCauseCheck(de.cause)) return false;
-        return sourceCheck(de.source);
+    public boolean matches(@NotNull EntityDamageEvent event) {
+        return damageCauseCheck(event.getCause()) && sourceCheck(damageSource(event));
     }
 
     private boolean damageCauseCheck(EntityDamageEvent.DamageCause dc) {
@@ -56,42 +71,5 @@ public class DamageActivator extends Activator {
     public void saveOptions(@NotNull ConfigurationSection cfg) {
         cfg.set("cause", this.damageCause);
         cfg.set("source", this.source.name());
-    }
-
-    /**
-     * @author MaxDikiy
-     * @since 23/07/2017
-     */
-    public static class Context extends ActivationContext {
-        public static final String DAMAGE = "damage";
-
-        protected final EntityDamageEvent.DamageCause cause;
-        private final String source; // TODO enum
-        private final double damage;
-        private final double finalDamage;
-
-        public Context(@NotNull Player player, @NotNull EntityDamageEvent.DamageCause cause, @NotNull String source, double damage, double finalDamage) {
-            super(player);
-            this.cause = cause;
-            this.source = source;
-            this.damage = damage;
-            this.finalDamage = finalDamage;
-        }
-
-        @Override
-        public @NotNull Class<? extends Activator> getType() {
-            return DamageActivator.class;
-        }
-
-        @Override
-        protected @NotNull Map<String, Variable> prepareVariables() {
-            Map<String, Variable> vars = new HashMap<>();
-            vars.put(CANCEL_EVENT, Variable.value(false));
-            vars.put(DAMAGE, Variable.value(damage));
-            vars.put("final_damage", Variable.value(finalDamage));
-            vars.put("cause", Variable.value(cause));
-            vars.put("source", Variable.value(source));
-            return vars;
-        }
     }
 }

@@ -5,7 +5,7 @@ import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.tree.LiteralCommandNode;
 import fun.reactions.ReActionsPlugin;
 import fun.reactions.commands.plugin.RaCommandBase;
-import fun.reactions.module.basic.ContextManager;
+import fun.reactions.module.basic.activators.FunctionActivator;
 import fun.reactions.util.parameter.Parameters;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import org.jetbrains.annotations.NotNull;
@@ -51,7 +51,7 @@ public final class ExecCommand extends RaCommandBase {
             @NotNull String activator,
             @NotNull String rawParameters
     ) {
-        boolean success = ContextManager.triggerFunction(
+        boolean success = FunctionActivator.trigger(
                 ctx.getSource().getSender(),
                 Parameters.fromString(rawParameters).with("activator", activator)
         );

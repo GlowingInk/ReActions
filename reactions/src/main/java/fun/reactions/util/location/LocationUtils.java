@@ -35,7 +35,6 @@ import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
-import org.bukkit.entity.Player;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.NotNull;
@@ -50,7 +49,7 @@ import java.util.Locale;
 public final class LocationUtils { // TODO: Requires refactoring
     public static final int CHUNK_BITS = 4;
 
-    private LocationUtils() {}
+    private LocationUtils() { }
 
     /**
      * Returns location defined by group of parameter:
@@ -281,19 +280,5 @@ public final class LocationUtils { // TODO: Requires refactoring
                 loc1.getX() == loc2.getX() &&
                 loc1.getZ() == loc2.getZ() &&
                 loc1.getY() == loc2.getY();
-    }
-
-    public static String parsePlaceholders(Player p, String param) {
-        if (p == null) return param;
-        Location targetLoc = p.getTargetBlock(null, 100).getLocation();
-        return param
-                .replace("%here%", locationToString(p.getLocation()))
-                .replace("%eye%", locationToString(p.getEyeLocation()))
-                .replace("%head%", locationToString(p.getEyeLocation()))
-                .replace("%viewpoint%", locationToString(targetLoc))
-                .replace("%view%", locationToString(targetLoc))
-                .replace("%selection%", locationToString(LocationHolder.getHeld(p)))
-                .replace("%select%", locationToString(LocationHolder.getHeld(p)))
-                .replace("%sel%", locationToString(LocationHolder.getHeld(p)));
     }
 }

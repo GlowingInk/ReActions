@@ -11,7 +11,7 @@ import org.bukkit.block.data.type.Door;
  * Some helpful methods related to blocks to minify size of code
  */
 public final class BlockUtils {
-    private BlockUtils() {}
+    private BlockUtils() { }
 
     public static boolean isSign(Block block) {
         return Tag.SIGNS.isTagged(block.getType());

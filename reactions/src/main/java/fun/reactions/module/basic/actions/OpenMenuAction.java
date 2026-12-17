@@ -30,7 +30,7 @@ public class OpenMenuAction implements Action, Activity.Personal {
                 return false;
             }
         }
-        return menus.open(player, menu, env.getVariables());
+        return menus.open(player, menu, env.getVariables().fork());
     }
 
     @Override

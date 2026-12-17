@@ -9,7 +9,6 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.Damageable;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.NotNull;
@@ -20,13 +19,7 @@ import java.util.List;
 import java.util.Locale;
 
 public final class ItemUtils {
-    private ItemUtils() {}
-
-    public static int getDurability(@NotNull ItemStack item) {
-        return item.hasItemMeta() && item.getItemMeta() instanceof Damageable damageMeta
-                ? damageMeta.getDamage()
-                : 0;
-    }
+    private ItemUtils() { }
 
     public static void giveItemOrDrop(@NotNull Player player, @NotNull ItemStack item) {
         Location loc = player.getLocation();
@@ -127,6 +120,6 @@ public final class ItemUtils {
      */
     @Contract("null -> false")
     public static boolean isExist(@Nullable ItemStack item) {
-        return item != null && !item.getType().isEmpty();
+        return item != null && !item.getType().isAir();
     }
 }

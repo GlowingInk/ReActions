@@ -7,7 +7,7 @@ import org.jetbrains.annotations.NotNull;
 import static ink.glowing.utils.rng.RngUtils.threadRandom;
 
 public final class Rng {
-    private Rng() {}
+    private Rng() { }
 
     public static int nextInt(int max) {
         return threadRandom().nextInt(max);

@@ -23,11 +23,10 @@
 package fun.reactions.module.basic.activators;
 
 import fun.reactions.model.Logic;
-import fun.reactions.model.activators.ActivationContext;
 import fun.reactions.model.activators.Activator;
 import fun.reactions.model.activators.Locatable;
-import fun.reactions.model.environment.Variable;
-import fun.reactions.model.environment.variables.EntityVariable;
+import fun.reactions.model.activators.type.ActivatorType;
+import fun.reactions.model.environment.context.ContextSchema;
 import fun.reactions.util.Utils;
 import fun.reactions.util.location.LocationUtils;
 import fun.reactions.util.mob.EntityUtils;
@@ -37,12 +36,23 @@ import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.LivingEntity;
-import org.bukkit.entity.Player;
+import org.bukkit.event.player.PlayerEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.Map;
+public class MobClickActivator extends Activator implements Locatable, Activator.Matchable<PlayerInteractEntityEvent> {
+    public static final ActivatorType.Typed<MobClickActivator, PlayerInteractEntityEvent> TYPE =
+            ActivatorType.builder(MobClickActivator.class, "MOB_CLICK", MobClickActivator::create)
+                    .schema(ContextSchema.<PlayerInteractEntityEvent>builder()
+                            .player(PlayerEvent::getPlayer)
+                            .cancellable()
+                            .var("moblocation", e -> LocationUtils.locationToString(e.getRightClicked().getLocation()))
+                            .enumVar("mobtype", e -> e.getRightClicked().getType())
+                            .var("mobname", e -> EntityUtils.getEntityDisplayName(e.getRightClicked()))
+                            .entity("entity", PlayerInteractEntityEvent::getRightClicked)
+                            .build())
+                    .build();
 
-public class MobClickActivator extends Activator implements Locatable {
     // TODO: EntityType
     private final String mobType;
     private final String mobName;
@@ -63,11 +73,9 @@ public class MobClickActivator extends Activator implements Locatable {
     }
 
     @Override
-    public boolean checkContext(@NotNull ActivationContext context) {
-        Context me = (Context) context;
+    public boolean matches(@NotNull PlayerInteractEntityEvent event) {
         if (mobType.isEmpty()) return false;
-        if (me.entity == null) return false;
-        return isActivatorMob(me.entity);
+        return event.getRightClicked() instanceof LivingEntity living && isActivatorMob(living);
     }
 
     private boolean checkLocations(LivingEntity mob) {
@@ -109,30 +117,5 @@ public class MobClickActivator extends Activator implements Locatable {
     @Override
     public boolean isValid() {
         return !Utils.isStringEmpty(mobType);
-    }
-
-    public static class Context extends ActivationContext {
-        private final LivingEntity entity;
-
-        public Context(Player p, LivingEntity entity) {
-            super(p);
-            this.entity = entity;
-        }
-
-        @Override
-        public @NotNull Class<? extends Activator> getType() {
-            return MobClickActivator.class;
-        }
-
-        @Override
-        protected @NotNull Map<String, Variable> prepareVariables() {
-            return Map.of(
-                    CANCEL_EVENT, Variable.value(false),
-                    "moblocation", Variable.value(LocationUtils.locationToString(entity.getLocation())),
-                    "mobtype", Variable.value(entity.getType()),
-                    "mobname", Variable.value(EntityUtils.getEntityDisplayName(entity)),
-                    "entity", new EntityVariable(entity)
-            );
-        }
     }
 }

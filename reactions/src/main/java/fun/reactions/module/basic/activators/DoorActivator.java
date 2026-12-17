@@ -23,26 +23,40 @@
 package fun.reactions.module.basic.activators;
 
 import fun.reactions.model.Logic;
-import fun.reactions.model.activators.ActivationContext;
 import fun.reactions.model.activators.Activator;
 import fun.reactions.model.activators.Locatable;
-import fun.reactions.model.environment.Variable;
-import fun.reactions.model.environment.variables.LocationVariable;
+import fun.reactions.model.activators.type.ActivatorType;
+import fun.reactions.model.environment.context.ContextSchema;
 import fun.reactions.util.block.BlockUtils;
 import fun.reactions.util.location.LocationUtils;
 import fun.reactions.util.location.position.ImplicitPosition;
 import fun.reactions.util.parameter.Parameters;
 import ink.glowing.utils.bool.TriState;
-import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.configuration.ConfigurationSection;
-import org.bukkit.entity.Player;
+import org.bukkit.event.player.PlayerEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
-import java.util.Map;
+public class DoorActivator extends Activator implements Locatable, Activator.Matchable<PlayerInteractEvent> {
+    public static final ActivatorType.Typed<DoorActivator, PlayerInteractEvent> TYPE =
+            ActivatorType.builder(DoorActivator.class, "DOOR", DoorActivator::create)
+                    .schema(ContextSchema.<PlayerInteractEvent>builder()
+                            .player(PlayerEvent::getPlayer)
+                            .cancellable()
+                            .var("door_loc", e -> {
+                                Block door = getDoor(e);
+                                return door == null ? "" : LocationUtils.locationToString(door);
+                            })
+                            .location("door_location", e -> {
+                                Block door = getDoor(e);
+                                return door == null ? null : door.getLocation();
+                            }, false)
+                            .build())
+                    .build();
 
-public class DoorActivator extends Activator implements Locatable {
     private static final TriState.Mapper STATE_MAPPER = TriState.Mapper.builder()
             .name(TriState.TRUE, "OPEN").addVariants(true, "OPENED")
             .name(TriState.FALSE, "CLOSE").addVariants(false, "CLOSED")
@@ -67,9 +81,9 @@ public class DoorActivator extends Activator implements Locatable {
     }
 
     @Override
-    public boolean checkContext(@NotNull ActivationContext context) {
-        Context de = (Context) context;
-        return state.isValidFor(de.isDoorOpened()) && lowerPos.isValidAt(de.getDoorLocation());
+    public boolean matches(@NotNull PlayerInteractEvent event) {
+        Block door = getDoor(event);
+        return door != null && state.isValidFor(BlockUtils.isOpen(door)) && lowerPos.isValidAt(door.getLocation());
     }
 
     @Override
@@ -83,34 +97,8 @@ public class DoorActivator extends Activator implements Locatable {
         cfg.set("state", STATE_MAPPER.name(state));
     }
 
-    public static class Context extends ActivationContext {
-        private final Block doorBlock;
-
-        public Context(Player p, Block block) {
-            super(p);
-            this.doorBlock = block;
-        }
-
-        public boolean isDoorOpened() {
-            return BlockUtils.isOpen(doorBlock);
-        }
-
-        public Location getDoorLocation() {
-            return doorBlock.getLocation();
-        }
-
-        @Override
-        public @NotNull Class<? extends Activator> getType() {
-            return DoorActivator.class;
-        }
-
-        @Override
-        protected @NotNull Map<String, Variable> prepareVariables() {
-            return Map.of(
-                    CANCEL_EVENT, Variable.value(false),
-                    "door_loc", Variable.value(LocationUtils.locationToString(doorBlock)),
-                    "door_location", new LocationVariable(doorBlock)
-            );
-        }
+    private static @Nullable Block getDoor(@NotNull PlayerInteractEvent event) {
+        Block clicked = event.getClickedBlock();
+        return clicked == null ? null : BlockUtils.getBottomDoor(clicked);
     }
 }

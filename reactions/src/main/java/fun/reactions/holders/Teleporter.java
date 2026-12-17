@@ -33,7 +33,7 @@ import java.util.Map;
 public final class Teleporter {
     private static final Map<Player, PlayerTeleportEvent> events = new HashMap<>();
 
-    private Teleporter() {}
+    private Teleporter() { }
 
     public static void startTeleport(PlayerTeleportEvent event) {
         events.put(event.getPlayer(), event);

@@ -1,6 +1,9 @@
 package fun.reactions.model.activators;
 
 import fun.reactions.model.Logic;
+import fun.reactions.model.environment.Environment;
+import fun.reactions.model.environment.Variables;
+import fun.reactions.model.environment.context.ContextSchema;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.MemoryConfiguration;
 import org.jetbrains.annotations.NotNull;
@@ -12,17 +15,19 @@ public abstract class Activator {
         this.logic = logic;
     }
 
-    /**
-     * Execution of activator
-     *
-     * @param context Details with data for activator
-     */
-    public final void executeActivator(@NotNull ActivationContext context) {
-        if (checkContext(context)) executeLogic(context);
-    }
-
-    public final void executeLogic(@NotNull ActivationContext context) {
-        logic.execute(context.createEnvironment(logic.getPlatform(), logic.getName()));
+    public final <C> void executeLogic(
+            @NotNull ContextSchema<C> schema,
+            @NotNull C context,
+            @NotNull Variables variables
+    ) {
+        logic.execute(new Environment(
+                logic.getPlatform(),
+                logic.getName(),
+                variables,
+                schema.player(context),
+                0,
+                schema.async(context)
+        ));
     }
 
     /**
@@ -43,14 +48,6 @@ public abstract class Activator {
         saveOptions(cfg);
         logic.save(cfg);
     }
-
-    /**
-     * Check trigger options
-     *
-     * @param context Details with data for trigger
-     * @return Are checks successfully past
-     */
-    protected abstract boolean checkContext(@NotNull ActivationContext context);
 
     /**
      * Save activator options to the config
@@ -84,5 +81,13 @@ public abstract class Activator {
         saveOptions(infoCfg);
         sb.append(' ').append(infoCfg);
         return sb.toString();
+    }
+
+    /**
+     * Implemented by activators that match against a typed context, allowing {@code ActivatorType.builder}
+     * to infer both the context type and matcher from {@code ::matches}.
+     */
+    public interface Matchable<C> {
+        boolean matches(@NotNull C context);
     }
 }

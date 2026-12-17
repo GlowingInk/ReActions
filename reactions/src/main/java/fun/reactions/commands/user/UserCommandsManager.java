@@ -1,8 +1,9 @@
 package fun.reactions.commands.user;
 
 import fun.reactions.ReActions;
-import fun.reactions.model.Logic;
 import fun.reactions.model.activators.Activator;
+import fun.reactions.model.environment.Variables;
+import fun.reactions.model.environment.context.ContextSchema;
 import fun.reactions.module.basic.activators.CommandActivator;
 import fun.reactions.util.ConfigUtils;
 import fun.reactions.util.Utils;
@@ -67,34 +68,34 @@ public final class UserCommandsManager implements Listener {
 
     @EventHandler(ignoreCancelled = true)
     public void onCommand(@NotNull PlayerCommandPreprocessEvent event) {
-        if (triggerRaCommand(new CommandActivator.Context(
-                event.getPlayer(), event.getPlayer(), event.getMessage().substring(1))
-        )) event.setCancelled(true);
+        if (triggerRaCommand(new CommandActivator.Input(
+                event.getPlayer(),
+                event.getPlayer(),
+                event.getMessage().substring(1)
+        ))) event.setCancelled(true);
     }
 
     @EventHandler(ignoreCancelled = true)
     public void onServerCommand(ServerCommandEvent event) {
-        if (triggerRaCommand(new CommandActivator.Context(
-                null, event.getSender(), event.getCommand()
+        if (triggerRaCommand(new CommandActivator.Input(
+                null,
+                event.getSender(),
+                event.getCommand()
         ))) event.setCancelled(true);
     }
 
-    private boolean triggerRaCommand(@NotNull CommandActivator.Context context) {
-        UserCommand raCmd = commands.get(context.getLabel().toLowerCase(Locale.ROOT));
+    private boolean triggerRaCommand(@NotNull CommandActivator.Input input) {
+        UserCommand raCmd = commands.get(input.rawLabel().toLowerCase(Locale.ROOT));
         if (raCmd == null) return false;
-        String exec = raCmd.executeCommand(context.getSender(), context.getArgs());
+        String exec = raCmd.executeCommand(input.sender(), input.args());
         if (exec != null) {
-            context.initialize();
             Activator activator = platform.getActivators().getActivator(exec);
             if (activator == null) {
                 platform.logger().warn("There's no activators named {}", exec);
                 return false;
             }
-            Logic logic = activator.getLogic();
-            logic.execute(context.createEnvironment(
-                    platform,
-                    logic.getName()
-            ));
+            ContextSchema<CommandActivator.Input> schema = CommandActivator.TYPE.getContextSchema();
+            activator.executeLogic(schema, input, new Variables(schema, input, platform));
         }
         return raCmd.isOverride();
     }

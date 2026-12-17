@@ -3,7 +3,6 @@ package fun.reactions.events.listeners;
 import fun.reactions.ReActions;
 import fun.reactions.holders.PlayerRespawner;
 import fun.reactions.holders.Teleporter;
-import fun.reactions.model.activators.ActivationContext;
 import fun.reactions.model.environment.Variables;
 import fun.reactions.module.basic.activators.*;
 import fun.reactions.module.vault.external.RaVault;
@@ -11,13 +10,18 @@ import fun.reactions.util.Rng;
 import fun.reactions.util.TemporaryOp;
 import fun.reactions.util.Utils;
 import fun.reactions.util.block.BlockUtils;
-import fun.reactions.util.location.LocationUtils;
+import fun.reactions.util.enums.DeathCause;
 import fun.reactions.util.mob.EntityUtils;
 import fun.reactions.util.mob.MobSpawn;
+import org.bukkit.Material;
+import org.bukkit.Tag;
 import org.bukkit.block.Block;
 import org.bukkit.block.Sign;
-import org.bukkit.entity.*;
-import org.bukkit.event.Cancellable;
+import org.bukkit.block.data.type.Switch;
+import org.bukkit.entity.EntityType;
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Player;
+import org.bukkit.entity.Projectile;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -37,9 +41,7 @@ import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
 
-import static fun.reactions.module.basic.ContextManager.*;
-
-public class BukkitListener implements Listener { // TODO Move more stuff into Types
+public class BukkitListener implements Listener {
     private final ReActions.Platform platform;
     private final MoveListener moveListener;
 
@@ -51,8 +53,7 @@ public class BukkitListener implements Listener { // TODO Move more stuff into T
     @EventHandler(ignoreCancelled = true)
     public void onPickup(EntityPickupItemEvent event) {
         if (!(event.getEntity() instanceof Player player)) return;
-        Item item = event.getItem();
-        triggerPickupItem(player, item, item.getPickupDelay()).ifPresent(vars -> applyItemChanges(vars, item, event));
+        platform.getActivators().activate(PickupItemActivator.TYPE, event);
         if (event.isCancelled()) return;
         triggerItemHold(player);
         triggerItemWear(player);
@@ -68,11 +69,7 @@ public class BukkitListener implements Listener { // TODO Move more stuff into T
             damager.setMetadata("reactions-pvp-time", new FixedMetadataValue(platform.getPlugin(), time));
             target.setMetadata("reactions-pvp-time", new FixedMetadataValue(platform.getPlugin(), time));
         }
-        var optVars = triggerMobDamage(damager, target, event.getDamage(), event.getFinalDamage(), event.getCause());
-        if (optVars.isEmpty()) return;
-        Variables vars = optVars.get();
-        vars.changedBoolean(ActivationContext.CANCEL_EVENT).ifPresent(event::setCancelled);
-        vars.changedDouble(MobDamageActivator.MobDamageContext.DAMAGE).ifPresent(event::setDamage);
+        platform.getActivators().activate(MobDamageActivator.TYPE, event);
     }
 
     private static void playGrowl(LivingEntity entity) {
@@ -84,22 +81,14 @@ public class BukkitListener implements Listener { // TODO Move more stuff into T
 
     @EventHandler(ignoreCancelled = true)
     public void onTeleport(PlayerTeleportEvent event) {
-        var optVars = triggerTeleport(
-                event.getPlayer(),
-                event.getCause(),
-                event.getTo());
-        if (optVars.isEmpty()) return;
-        Variables vars = optVars.get();
-        vars.changedBoolean(ActivationContext.CANCEL_EVENT).ifPresent(event::setCancelled);
-        vars.changed(TeleportActivator.Context.LOCATION_TO, LocationUtils::parseLocation).ifPresent(event::setTo);
+        platform.getActivators().activate(TeleportActivator.TYPE, event);
     }
 
     @EventHandler
     public void onInteractAtEntity(PlayerInteractAtEntityEvent event) {
         if (event.getHand() != EquipmentSlot.HAND) return;
         if (event.getRightClicked().getType() != EntityType.ARMOR_STAND) return;
-        if (triggerMobClick(event.getPlayer(), (LivingEntity) event.getRightClicked()))
-            event.setCancelled(true);
+        platform.getActivators().activate(MobClickActivator.TYPE, event);
     }
 
     @EventHandler
@@ -107,11 +96,14 @@ public class BukkitListener implements Listener { // TODO Move more stuff into T
         // TODO: That's not really good solution
         try {
             if (!(platform.getActivatorTypes().get(MessageActivator.class) instanceof MessageActivator.Type type)) return;
-            var optVars = type.trigger(event.getPlayer(), MessageActivator.Source.CHAT_INPUT, event.getMessage());
-            if (optVars.isEmpty()) return;
-            Variables vars = optVars.get();
-            vars.changedBoolean(ActivationContext.CANCEL_EVENT).ifPresent(event::setCancelled);
-            vars.changedString(MessageActivator.Context.MESSAGE).ifPresent(event::setMessage);
+            MessageActivator.Input result = type.trigger(
+                    event.getPlayer(),
+                    MessageActivator.Source.CHAT_INPUT,
+                    event.getMessage()
+            );
+            if (result == null) return;
+            if (result.isCancelled()) event.setCancelled(true);
+            if (!result.message().equals(event.getMessage())) event.setMessage(result.message());
             // TODO: setFormat
         } catch (IllegalStateException ignore) {
             platform.warnOnce(
@@ -124,21 +116,26 @@ public class BukkitListener implements Listener { // TODO Move more stuff into T
 
     @EventHandler(ignoreCancelled = true)
     public void onServerCommand(ServerCommandEvent event) {
-        if (triggerPrecommand(null, event.getSender(), event.getCommand()))
-            event.setCancelled(true);
+        CommandActivator.Input input = new CommandActivator.Input(null, event.getSender(), event.getCommand());
+        platform.getActivators().activate(CommandActivator.TYPE, input);
+        if (input.isCancelled()) event.setCancelled(true);
     }
 
     @EventHandler(ignoreCancelled = true)
     public void onPlayerCommand(PlayerCommandPreprocessEvent event) {
-        if (triggerPrecommand(event.getPlayer(), event.getPlayer(), event.getMessage().substring(1)))
-            event.setCancelled(true);
+        CommandActivator.Input input = new CommandActivator.Input(
+                event.getPlayer(),
+                event.getPlayer(),
+                event.getMessage().substring(1)
+        );
+        platform.getActivators().activate(CommandActivator.TYPE, input);
+        if (input.isCancelled()) event.setCancelled(true);
     }
 
     @EventHandler(ignoreCancelled = true)
     public void onItemHeld(PlayerItemHeldEvent event) {
-        if (triggerItemHeld(event.getPlayer(), event.getNewSlot(), event.getPreviousSlot())) {
-            event.setCancelled(true);
-        } else {
+        platform.getActivators().activate(ItemHeldActivator.TYPE, event);
+        if (!event.isCancelled()) {
             triggerItemHold(event.getPlayer());
             triggerItemWear(event.getPlayer());
         }
@@ -159,24 +156,43 @@ public class BukkitListener implements Listener { // TODO Move more stuff into T
     @EventHandler(ignoreCancelled = true)
     public void onPlayerDeath(PlayerDeathEvent event) {
         PlayerRespawner.addPlayerRespawn(event);
-        triggerPvpKill(event);
-        triggerPvpDeath(event);
+        Player deadPlayer = event.getEntity();
+        Player killerPlayer = EntityUtils.getKillerPlayer(deadPlayer.getLastDamageCause());
+        if (killerPlayer != null) {
+            platform.getActivators().activate(
+                    PvpKillActivator.TYPE,
+                    new PvpKillActivator.Input(killerPlayer, deadPlayer)
+            );
+        }
+        LivingEntity killer = EntityUtils.getKillerEntity(deadPlayer.getLastDamageCause());
+        DeathCause cause = killer == null ? DeathCause.OTHER : (killer instanceof Player ? DeathCause.PVP : DeathCause.PVE);
+        platform.getActivators().activate(
+                DeathActivator.TYPE,
+                new DeathActivator.Input(killer, deadPlayer, cause)
+        );
     }
 
     @EventHandler(ignoreCancelled = true)
     public void onItemConsume(PlayerItemConsumeEvent event) {
-        if (triggerItemConsume(event))
-            event.setCancelled(true);
+        platform.getActivators().activate(ConsumeActivator.TYPE, event);
     }
 
     @EventHandler
     public void onPlayerClickMob(PlayerInteractEntityEvent event) {
-        if (triggerItemClick(event)) {
-            event.setCancelled(true);
-        }
+        Player player = event.getPlayer();
+        ItemClickActivator.Input itemInput = new ItemClickActivator.Input(
+                player,
+                event.getHand() == EquipmentSlot.HAND
+                        ? player.getInventory().getItemInMainHand()
+                        : player.getInventory().getItemInOffHand(),
+                event.getHand()
+        );
+        platform.getActivators().activate(ItemClickActivator.TYPE, itemInput);
+        if (itemInput.isCancelled()) event.setCancelled(true);
+
         if (!(event.getRightClicked() instanceof LivingEntity)) return;
         if (event.getHand() != EquipmentSlot.HAND) return;
-        triggerMobClick(event.getPlayer(), (LivingEntity) event.getRightClicked());
+        platform.getActivators().activate(MobClickActivator.TYPE, event);
     }
 
     @EventHandler(ignoreCancelled = true)
@@ -202,16 +218,18 @@ public class BukkitListener implements Listener { // TODO Move more stuff into T
         Player killer = EntityUtils.getKillerPlayer(event.getEntity().getLastDamageCause());
         if (killer == null) return;
 
-        triggerMobKill(killer, event.getEntity());
+        platform.getActivators().activate(
+                MobKillActivator.TYPE,
+                new MobKillActivator.Input(killer, event.getEntity())
+        );
         if (event.getEntity().hasMetadata("ReActions-money") && RaVault.isEconomyConnected()) {
             int money = Rng.nextIntRanged(event.getEntity().getMetadata("ReActions-money").getFirst().asString());
             RaVault.creditAccount(killer.getName(), "", Double.toString(money), "");
         }
         if (event.getEntity().hasMetadata("ReActions-activator")) {
             String exec = event.getEntity().getMetadata("ReActions-activator").getFirst().asString();
-            triggerFunction(killer, exec, new Variables());
+            FunctionActivator.trigger(killer, exec, new Variables());
         }
-
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -227,36 +245,12 @@ public class BukkitListener implements Listener { // TODO Move more stuff into T
     public void onPlayerDamage(EntityDamageEvent event) {
         if (event.getEntity().getType() != EntityType.PLAYER) return;
         if (event.getCause() == EntityDamageEvent.DamageCause.CUSTOM && Math.round(event.getDamage()) == 0) return; // FIXME Why?
-        String source;
         if (event instanceof EntityDamageByEntityEvent evdmg) {
-            source = "ENTITY";
-            var optVars = triggerDamageByMob(evdmg);
-            if (optVars.isPresent()) {
-                Variables vars = optVars.get();
-                vars.changedDouble(DamageActivator.Context.DAMAGE).ifPresent(event::setDamage);
-                vars.changedBoolean(ActivationContext.CANCEL_EVENT).ifPresent(event::setCancelled);
-            }
-        } else if (event instanceof EntityDamageByBlockEvent evdmg) {
-            source = "BLOCK";
-            Block blockDamager = evdmg.getDamager();
-            if (blockDamager != null) {
-                var optVars = triggerDamageByBlock(evdmg, blockDamager);
-                if (optVars.isPresent()) {
-                    Variables vars = optVars.get();
-                    vars.changedDouble(DamageActivator.Context.DAMAGE).ifPresent(event::setDamage);
-                    vars.changedBoolean(ActivationContext.CANCEL_EVENT).ifPresent(event::setCancelled);
-                }
-            }
-        } else {
-            source = "OTHER";
+            platform.getActivators().activate(DamageByMobActivator.TYPE, evdmg);
+        } else if (event instanceof EntityDamageByBlockEvent evdmg && evdmg.getDamager() != null) {
+            platform.getActivators().activate(DamageByBlockActivator.TYPE, evdmg);
         }
-
-        var optVars = triggerDamage(event, source);
-        if (optVars.isPresent()) {
-            Variables vars = optVars.get();
-            vars.changedDouble(DamageActivator.Context.DAMAGE).ifPresent(event::setDamage);
-            vars.changedBoolean(ActivationContext.CANCEL_EVENT).ifPresent(event::setCancelled);
-        }
+        platform.getActivators().activate(DamageActivator.TYPE, event);
     }
 
     @EventHandler(ignoreCancelled = true)
@@ -271,7 +265,6 @@ public class BukkitListener implements Listener { // TODO Move more stuff into T
         if (!(event instanceof EntityDamageByEntityEvent evdmg)) return;
         if (evdmg.getDamager() instanceof Projectile prj) {
             LivingEntity shooter = EntityUtils.getEntityFromProjectile(prj.getShooter());
-            if (shooter == null) return;
             if (!(shooter instanceof Player)) return;
         } else if (evdmg.getDamager().getType() != EntityType.PLAYER) return;
         Utils.soundPlay(le.getLocation(), cry);
@@ -283,9 +276,9 @@ public class BukkitListener implements Listener { // TODO Move more stuff into T
         TemporaryOp.removeOp(player);
         moveListener.initLocation(player);
 
-        triggerJoin(player, !player.hasPlayedBefore());
+        platform.getActivators().activate(JoinActivator.TYPE, event);
         platform.getMovement().onMove(player, null, player.getLocation());
-        triggerCuboid(player);
+        platform.getActivators().activate(CuboidActivator.TYPE, player);
         triggerItemHold(player);
         triggerItemWear(player);
     }
@@ -306,94 +299,95 @@ public class BukkitListener implements Listener { // TODO Move more stuff into T
     // TODO: Rework
     @EventHandler
     public void onPlayerInteract(PlayerInteractEvent event) {
-        if (triggerItemClick(event)) {
-            event.setCancelled(true);
+        Action action = event.getAction();
+        if (action == Action.RIGHT_CLICK_AIR || action == Action.RIGHT_CLICK_BLOCK) {
+            EquipmentSlot hand = event.getHand() != null ? event.getHand() : EquipmentSlot.HAND;
+            ItemClickActivator.Input itemInput = new ItemClickActivator.Input(event.getPlayer(), event.getItem(), hand);
+            platform.getActivators().activate(ItemClickActivator.TYPE, itemInput);
+            if (itemInput.isCancelled()) event.setCancelled(true);
         }
         triggerItemWear(event.getPlayer());
+        Block block = event.getClickedBlock();
+        if (action == Action.PHYSICAL && block != null && Tag.PRESSURE_PLATES.isTagged(block.getType())) {
+            platform.getActivators().activate(PlateActivator.TYPE, event);
+            return;
+        }
+        if (event.getHand() != EquipmentSlot.HAND || block == null) return;
+        if (!block.isEmpty() && (action == Action.RIGHT_CLICK_BLOCK || action == Action.LEFT_CLICK_BLOCK)) {
+            platform.getActivators().activate(BlockClickActivator.TYPE, event);
+        }
         if (
-                triggerPlate(event) ||
-                (triggerBlockClick(event) |
-                triggerButton(event)) ||
-                triggerLever(event) ||
-                triggerDoor(event)
+                action == Action.RIGHT_CLICK_BLOCK &&
+                Tag.BUTTONS.isTagged(block.getType()) &&
+                !((Switch) block.getBlockData()).isPowered()
         ) {
-            event.setCancelled(true);
+            platform.getActivators().activate(ButtonActivator.TYPE, event);
+        }
+        if (
+                (action == Action.RIGHT_CLICK_BLOCK || action == Action.LEFT_CLICK_BLOCK) &&
+                block.getType() == Material.LEVER
+        ) {
+            platform.getActivators().activate(LeverActivator.TYPE, event);
+        }
+        if (action == Action.RIGHT_CLICK_BLOCK && BlockUtils.isOpenable(block)) {
+            platform.getActivators().activate(DoorActivator.TYPE, event);
         }
     }
 
     @EventHandler(ignoreCancelled = true)
     public void onPlayerTeleport(PlayerTeleportEvent event) {
         Teleporter.startTeleport(event);
-        triggerCuboid(event.getPlayer());
+        platform.getActivators().activate(CuboidActivator.TYPE, event.getPlayer());
         platform.getMovement().onMove(event.getPlayer(), event.getFrom(), event.getTo());
         Teleporter.stopTeleport(event.getPlayer());
     }
 
     @EventHandler(ignoreCancelled = true)
     public void onInventoryClick(InventoryClickEvent event) {
-        var optVars = triggerInventoryClick(event);
-        if (optVars.isEmpty()) return;
-        Variables vars = optVars.get();
-        vars.changed(InventoryClickActivator.Context.ITEM, platform.getItems()::asItemStack).ifPresent(event::setCurrentItem);
-        vars.changedBoolean(ActivationContext.CANCEL_EVENT).ifPresent(event::setCancelled);
+        platform.getActivators().activate(InventoryClickActivator.TYPE, event);
     }
 
     @EventHandler(ignoreCancelled = true)
     public void onDrop(PlayerDropItemEvent event) {
-        Item item = event.getItemDrop();
-        triggerDrop(event.getPlayer(), item, item.getPickupDelay()).ifPresent(vars -> applyItemChanges(vars, item, event));
-    }
-
-    private void applyItemChanges(Variables vars, Item item, Cancellable event) {
-        vars.changedBoolean(ActivationContext.CANCEL_EVENT).ifPresent(event::setCancelled);
-        vars.changedInt(DropActivator.Context.PICKUP_DELAY).ifPresent(item::setPickupDelay);
-        vars.changed(DropActivator.Context.ITEM, platform.getItems()::asItemStack).ifPresent(item::setItemStack);
+        platform.getActivators().activate(DropActivator.TYPE, event);
     }
 
     @EventHandler(ignoreCancelled = true)
     public void onFlight(PlayerToggleFlightEvent event) {
-        if (triggerFlight(event.getPlayer(), event.isFlying())) event.setCancelled(true);
+        platform.getActivators().activate(FlightActivator.TYPE, event);
     }
 
     @EventHandler
     public void onEntityClick(PlayerInteractEntityEvent event) {
         if (event.getHand() != EquipmentSlot.HAND) return;
-        if (triggerEntityClick(event.getPlayer(), event.getRightClicked()))
-            event.setCancelled(true);
+        platform.getActivators().activate(EntityClickActivator.TYPE, event);
     }
 
     @EventHandler(ignoreCancelled = true)
     public void onBlockBreak(BlockBreakEvent event) {
-        var optVars = triggerBlockBreak(event.getPlayer(), event.getBlock(), event.isDropItems());
-        if (optVars.isEmpty()) return;
-        Variables vars = optVars.get();
-        vars.changedBoolean(BlockBreakActivator.Context.DO_DROP).ifPresent(event::setDropItems);
-        vars.changedBoolean(ActivationContext.CANCEL_EVENT).ifPresent(event::setCancelled);
+        platform.getActivators().activate(BlockBreakActivator.TYPE, event);
     }
 
     @EventHandler(ignoreCancelled = true)
     public void onSneak(PlayerToggleSneakEvent event) {
-        triggerSneak(event);
+        platform.getActivators().activate(SneakActivator.TYPE, event);
     }
 
     @EventHandler
     public void onPlayerQuit(PlayerQuitEvent event) {
         TemporaryOp.removeOp(event.getPlayer());
-        var optVars = triggerQuit(event);
-        optVars.flatMap(variables -> variables.changedString(QuitActivator.Context.QUIT_MESSAGE)).ifPresent(event::setQuitMessage);
+        platform.getActivators().activate(QuitActivator.TYPE, event);
         moveListener.removeLocation(event.getPlayer());
     }
 
     @EventHandler(ignoreCancelled = true)
     public void onGameModeChange(PlayerGameModeChangeEvent event) {
-        if (triggerGamemode(event.getPlayer(), event.getNewGameMode()))
-            event.setCancelled(true);
+        platform.getActivators().activate(GameModeActivator.TYPE, event);
     }
 
     @EventHandler(ignoreCancelled = true)
     public void onWeatherChange(WeatherChangeEvent event) {
-        if (triggerWeatherChange(event.getWorld().getName(), event.toWeatherState()))
-            event.setCancelled(true);
+        platform.getActivators().activate(WeatherChangeActivator.TYPE, event);
     }
 
     private void triggerItemHold(@NotNull Player player) {

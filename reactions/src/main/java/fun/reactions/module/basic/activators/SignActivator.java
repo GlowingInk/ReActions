@@ -23,12 +23,10 @@
 package fun.reactions.module.basic.activators;
 
 import fun.reactions.model.Logic;
-import fun.reactions.model.activators.ActivationContext;
 import fun.reactions.model.activators.Activator;
 import fun.reactions.model.activators.ActivatorsManager;
 import fun.reactions.model.activators.type.ActivatorType;
-import fun.reactions.model.environment.Variable;
-import fun.reactions.model.environment.variables.LocationVariable;
+import fun.reactions.model.environment.context.ContextSchema;
 import fun.reactions.util.enums.ClickType;
 import fun.reactions.util.location.LocationUtils;
 import fun.reactions.util.parameter.Parameters;
@@ -38,7 +36,10 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
 
 // TODO Add Hand
 public class SignActivator extends Activator {
@@ -77,12 +78,6 @@ public class SignActivator extends Activator {
         return emptyLines < 4;
     }
 
-    @Override
-    public boolean checkContext(@NotNull ActivationContext context) {
-        SignContext sign = (SignContext) context;
-        return matches(sign.signLines, sign.leftClick);
-    }
-
     private boolean matches(String[] lines, boolean leftClick) {
         return !click.checkRight(leftClick) && checkMask(lines);
     }
@@ -107,7 +102,26 @@ public class SignActivator extends Activator {
         return emptyLines > 0;
     }
 
-    public static final class Type implements ActivatorType {
+    public static final class Type implements ActivatorType.Typed<SignActivator, Input> {
+        private static final ContextSchema<Input> SCHEMA = buildSchema();
+
+        private static ContextSchema<Input> buildSchema() {
+            ContextSchema.Builder<Input> builder = ContextSchema.<Input>builder()
+                    .player(Input::player)
+                    .cancellable(Input::isCancelled, Input::setCancelled)
+                    .var("sign_loc", i -> LocationUtils.locationToString(i.location()))
+                    .location("sign_location", Input::location)
+                    .var("click", i -> i.leftClick() ? "left" : "right");
+            for (int i = 0; i < 4; i++) {
+                int index = i;
+                builder.optionalVar(
+                        "sign_line" + (i + 1),
+                        input -> index < input.signLines().length ? input.signLines()[index] : null
+                );
+            }
+            return builder.build();
+        }
+
         private final Set<SignActivator> activators = new LinkedHashSet<>();
 
         @Override
@@ -121,13 +135,18 @@ public class SignActivator extends Activator {
         }
 
         @Override
-        public @NotNull Activator createActivator(@NotNull Logic logic, @NotNull Parameters params) {
-            return create(logic, params);
+        public @NotNull ContextSchema<Input> getContextSchema() {
+            return SCHEMA;
         }
 
         @Override
-        public boolean isNeedBlock() {
-            return true;
+        public boolean matches(@NotNull SignActivator activator, @NotNull Input input) {
+            return activator.matches(input.signLines(), input.leftClick());
+        }
+
+        @Override
+        public @NotNull Activator createActivator(@NotNull Logic logic, @NotNull Parameters params) {
+            return create(logic, params);
         }
 
         @Override
@@ -151,39 +170,53 @@ public class SignActivator extends Activator {
                 if (activator.matches(lines, leftClick)) matched.add(activator);
             }
             if (matched.isEmpty()) return false;
-            SignContext context = new SignContext(player, lines, location, leftClick);
-            ActivatorsManager.executeLogic(context, matched);
-            return context.isCancelled();
+            Input input = new Input(player, lines, location, leftClick);
+            ActivatorsManager.executeLogic(SCHEMA, input, matched);
+            return input.isCancelled();
         }
     }
 
-    public static class SignContext extends ActivationContext {
+    public static final class Input {
+        private final @NotNull Player player;
+        private final @NotNull String[] signLines;
+        private final @NotNull Location location;
         private final boolean leftClick;
-        private final Location location;
-        private final String[] signLines;
+        private boolean cancelled;
 
-        public SignContext(Player player, String[] signLines, Location loc, boolean leftClick) { // TODO Hand?
-            super(player);
+        public Input(
+                @NotNull Player player,
+                @NotNull String[] signLines,
+                @NotNull Location location,
+                boolean leftClick
+        ) {
+            this.player = player;
             this.signLines = signLines;
-            this.location = loc;
+            this.location = location;
             this.leftClick = leftClick;
         }
 
-        @Override
-        public @NotNull Class<? extends Activator> getType() {
-            return SignActivator.class;
+        public @NotNull Player player() {
+            return player;
         }
 
-        @Override
-        protected @NotNull Map<String, Variable> prepareVariables() {
-            Map<String, Variable> vars = new HashMap<>();
-            for (int i = 0; i < signLines.length; i++) {
-                vars.put("sign_line" + (i + 1), Variable.value(signLines[i]));
-            }
-            vars.put("sign_loc", Variable.value(LocationUtils.locationToString(location)));
-            vars.put("sign_location", new LocationVariable(location));
-            vars.put("click", Variable.value(leftClick ? "left" : "right"));
-            return vars;
+        public @NotNull String[] signLines() {
+            return signLines;
+        }
+
+        public @NotNull Location location() {
+            return location;
+        }
+
+        public boolean leftClick() {
+            return leftClick;
+        }
+
+        public boolean isCancelled() {
+            return cancelled;
+        }
+
+        public void setCancelled(boolean cancelled) {
+            this.cancelled = cancelled;
         }
     }
 }

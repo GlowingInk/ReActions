@@ -8,7 +8,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 public final class FunctionalUtils {
-    private FunctionalUtils() {}
+    private FunctionalUtils() { }
 
     public static <T> @NotNull Consumer<T> asConsumer(@NotNull Function<T, ?> function) {
         return function::apply;

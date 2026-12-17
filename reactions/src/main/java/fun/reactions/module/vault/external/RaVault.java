@@ -44,7 +44,7 @@ public final class RaVault {
     private static Permission permission = null;
     private static Economy economy = null;
 
-    private RaVault() {}
+    private RaVault() { }
 
     public static void init() {
         if (checkVault()) {

@@ -52,7 +52,7 @@ public class DynamicActionAction implements Action {
             action.proceed(env, content);
         } else {
             platform.getWaiter().schedule(new WaitTask(
-                    env.getVariables(),
+                    env.getVariables().fork(),
                     env.getPlayer() != null ? env.getPlayer().getUniqueId() : null, // TODO Selector
                     List.of(new Stored(action, content)),
                     addOffset(delayMs)

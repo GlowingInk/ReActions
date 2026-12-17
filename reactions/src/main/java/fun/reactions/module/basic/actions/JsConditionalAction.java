@@ -4,7 +4,7 @@ import fun.reactions.model.activity.actions.Action;
 import fun.reactions.model.environment.Environment;
 import fun.reactions.model.environment.Variable;
 import fun.reactions.model.environment.Variables;
-import fun.reactions.module.basic.ContextManager;
+import fun.reactions.module.basic.activators.FunctionActivator;
 import fun.reactions.util.naming.Aliased;
 import fun.reactions.util.parameter.Parameters;
 import org.bukkit.entity.Player;
@@ -98,7 +98,7 @@ public class JsConditionalAction implements Action {
         param = param.with("player", p == null ? "~null" : p.getName());
         Map<String, Variable> vars = new HashMap<>();
         vars.put("condition", Variable.value(condition));
-        ContextManager.triggerFunction(p, param, new Variables(vars));
+        FunctionActivator.trigger(p, param, new Variables(vars));
         return true;
     }
 

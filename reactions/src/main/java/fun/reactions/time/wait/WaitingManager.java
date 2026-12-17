@@ -112,7 +112,7 @@ public class WaitingManager implements Saveable, Reloadable {
                         iterator.remove();
                         continue;
                     }
-                    case EXECUTE -> {}
+                    case EXECUTE -> { }
                 }
             }
             task.execute(rea);

@@ -23,7 +23,7 @@ public final class LocationVariable extends ComputedVariable {
         this(block.getLocation(), false);
     }
 
-    private LocationVariable(@NotNull Location location, boolean hasDirection) {
+    public LocationVariable(@NotNull Location location, boolean hasDirection) {
         this.location = location;
         this.hasDirection = hasDirection;
     }

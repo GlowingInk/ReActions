@@ -15,7 +15,7 @@ public final class NumberUtils {
     public static final Predicate<String> IS_INTEGER = (str) -> parseLong(str).isPresent();
     public static final Predicate<String> IS_NUMBER = (str) -> parseDouble(str).isPresent();
 
-    private NumberUtils() {}
+    private NumberUtils() { }
 
     public static boolean equals(double a, double b, double error) {
         return Math.abs(a - b) < error;

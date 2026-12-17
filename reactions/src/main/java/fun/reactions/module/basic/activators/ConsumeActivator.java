@@ -23,27 +23,38 @@
 package fun.reactions.module.basic.activators;
 
 import fun.reactions.model.Logic;
-import fun.reactions.model.activators.ActivationContext;
 import fun.reactions.model.activators.Activator;
-import fun.reactions.model.environment.Variable;
-import fun.reactions.model.environment.variables.ItemVariable;
+import fun.reactions.model.activators.type.ActivatorType;
+import fun.reactions.model.environment.context.ContextSchema;
 import fun.reactions.util.enums.HandType;
 import fun.reactions.util.item.ItemUtils;
 import fun.reactions.util.item.VirtualItem;
 import fun.reactions.util.naming.Aliased;
 import fun.reactions.util.parameter.Parameters;
 import org.bukkit.configuration.ConfigurationSection;
-import org.bukkit.entity.Player;
+import org.bukkit.event.player.PlayerEvent;
+import org.bukkit.event.player.PlayerItemConsumeEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.HashMap;
-import java.util.Map;
-
 @Aliased.Names({"ITEM_CONSUME", "EAT"})
-public class ConsumeActivator extends Activator {
+public class ConsumeActivator extends Activator implements Activator.Matchable<PlayerItemConsumeEvent> {
+    public static final ActivatorType.Typed<ConsumeActivator, PlayerItemConsumeEvent> TYPE =
+            ActivatorType.builder(ConsumeActivator.class, "CONSUME", ConsumeActivator::create)
+                    .schema(ContextSchema.<PlayerItemConsumeEvent>builder()
+                            .player(PlayerEvent::getPlayer)
+                            .cancellable()
+                            .var("hand", e -> e.getHand() == EquipmentSlot.HAND ? "MAIN" : "SECOND")
+                            .item("item", PlayerItemConsumeEvent::getItem)
+                            .optionalVar("item-str", e -> {
+                                ItemStack item = e.getItem();
+                                return item == null ? null : ItemUtils.toDisplayString(item);
+                            })
+                            .build())
+                    .build();
+
     private final VirtualItem item;
     private final HandType hand;
 
@@ -59,41 +70,14 @@ public class ConsumeActivator extends Activator {
         return new ConsumeActivator(base, item, hand);
     }
 
-    public boolean checkContext(@NotNull ActivationContext context) {
-        Context ie = (Context) context;
-        return item.isSimilar(ie.item);
+    @Override
+    public boolean matches(@NotNull PlayerItemConsumeEvent event) {
+        return item.isSimilar(event.getItem());
     }
 
+    @Override
     public void saveOptions(@NotNull ConfigurationSection cfg) {
         cfg.set("item", item.toString());
         cfg.set("hand", hand.name());
-    }
-
-    public static class Context extends ActivationContext {
-        private final ItemStack item;
-        private final EquipmentSlot hand;
-
-        public Context(Player p, ItemStack item, EquipmentSlot hand) {
-            super(p);
-            this.item = item;
-            this.hand = hand;
-        }
-
-        @Override
-        public @NotNull Class<? extends Activator> getType() {
-            return ConsumeActivator.class;
-        }
-
-        @Override
-        protected @NotNull Map<String, Variable> prepareVariables() {
-            Map<String, Variable> vars = new HashMap<>();
-            vars.put(CANCEL_EVENT, Variable.value(false));
-            vars.put("hand", Variable.value(hand == EquipmentSlot.HAND ? "MAIN" : "SECOND"));
-            if (item != null) {
-                vars.put("item", new ItemVariable(item));
-                vars.put("item-str", Variable.lazy(() -> ItemUtils.toDisplayString(item)));
-            }
-            return vars;
-        }
     }
 }

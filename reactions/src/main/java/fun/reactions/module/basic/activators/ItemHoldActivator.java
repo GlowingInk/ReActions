@@ -25,10 +25,8 @@ package fun.reactions.module.basic.activators;
 import fun.reactions.ReActions;
 import fun.reactions.cfg.RaConfiguration;
 import fun.reactions.model.Logic;
-import fun.reactions.model.activators.ActivationContext;
 import fun.reactions.model.activators.Activator;
-import fun.reactions.model.environment.Variable;
-import fun.reactions.model.environment.variables.ItemVariable;
+import fun.reactions.model.environment.context.ContextSchema;
 import fun.reactions.util.enums.HandType;
 import fun.reactions.util.item.ItemUtils;
 import fun.reactions.util.item.VirtualItem;
@@ -40,9 +38,7 @@ import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 public class ItemHoldActivator extends ItemPossessionActivatorBase {
     private final HandType hand;
@@ -63,20 +59,26 @@ public class ItemHoldActivator extends ItemPossessionActivatorBase {
     }
 
     @Override
-    public boolean checkContext(@NotNull ActivationContext context) {
-        Context hold = (Context) context;
-        return hand.isValidFor(hold.hand) && item.isSimilar(hold.item);
-    }
-
-    @Override
     public void saveOptions(@NotNull ConfigurationSection cfg) {
         super.saveOptions(cfg);
         cfg.set("hand", hand.name());
     }
 
-    public static final class Type extends ItemPossessionActivatorBase.Type<ItemHoldActivator, Context> {
+    public static final class Type extends ItemPossessionActivatorBase.Type<ItemHoldActivator, Input> {
+        private static final ContextSchema<Input> SCHEMA = ContextSchema.<Input>builder()
+                .player(Input::player)
+                .var("hand", input -> input.hand() == EquipmentSlot.HAND ? "MAIN" : "SECOND")
+                .item("item", Input::item)
+                .var("item-str", input -> ItemUtils.toDisplayString(input.item()))
+                .build();
+
         public Type(@NotNull ReActions.Platform platform) {
             super(platform, ItemHoldActivator.class, "ITEM_HOLD");
+        }
+
+        @Override
+        public @NotNull ContextSchema<Input> getContextSchema() {
+            return SCHEMA;
         }
 
         @Override
@@ -90,43 +92,20 @@ public class ItemHoldActivator extends ItemPossessionActivatorBase {
         }
 
         @Override
-        protected @NotNull List<Context> contexts(@NotNull Player player, @NotNull VirtualItem item) {
-            List<Context> contexts = new ArrayList<>(2);
+        protected @NotNull List<Input> contexts(@NotNull Player player, @NotNull VirtualItem item) {
+            List<Input> contexts = new ArrayList<>(2);
             ItemStack mainHand = player.getInventory().getItemInMainHand();
-            if (item.isSimilar(mainHand)) contexts.add(new Context(player, mainHand, EquipmentSlot.HAND));
+            if (item.isSimilar(mainHand)) contexts.add(new Input(player, mainHand, EquipmentSlot.HAND));
             ItemStack offHand = player.getInventory().getItemInOffHand();
-            if (item.isSimilar(offHand)) contexts.add(new Context(player, offHand, EquipmentSlot.OFF_HAND));
+            if (item.isSimilar(offHand)) contexts.add(new Input(player, offHand, EquipmentSlot.OFF_HAND));
             return contexts;
         }
 
         @Override
-        protected boolean matches(@NotNull ItemHoldActivator activator, @NotNull Context context) {
-            return activator.hand.isValidFor(context.hand);
+        public boolean matches(@NotNull ItemHoldActivator activator, @NotNull Input input) {
+            return activator.hand.isValidFor(input.hand()) && activator.item.isSimilar(input.item());
         }
     }
 
-    public static class Context extends ActivationContext {
-        private final EquipmentSlot hand;
-        private final ItemStack item;
-
-        public Context(@NotNull Player player, @NotNull ItemStack item, @NotNull EquipmentSlot hand) {
-            super(player);
-            this.item = item;
-            this.hand = hand;
-        }
-
-        @Override
-        public @NotNull Class<? extends Activator> getType() {
-            return ItemHoldActivator.class;
-        }
-
-        @Override
-        protected @NotNull Map<String, Variable> prepareVariables() {
-            Map<String, Variable> vars = new HashMap<>();
-            vars.put("hand", Variable.value(hand == EquipmentSlot.HAND ? "MAIN" : "SECOND"));
-            vars.put("item", new ItemVariable(item));
-            vars.put("item-str", Variable.lazy(() -> ItemUtils.toDisplayString(item)));
-            return vars;
-        }
-    }
+    public record Input(@NotNull Player player, @NotNull ItemStack item, @NotNull EquipmentSlot hand) { }
 }

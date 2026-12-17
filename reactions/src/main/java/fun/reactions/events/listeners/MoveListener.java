@@ -22,11 +22,12 @@
 
 package fun.reactions.events.listeners;
 
+import fun.reactions.ReActions;
 import fun.reactions.cfg.RaConfiguration;
 import fun.reactions.cfg.Reloadable;
 import fun.reactions.events.MovementHandler;
 import fun.reactions.holders.PushBack;
-import fun.reactions.module.basic.ContextManager;
+import fun.reactions.module.basic.activators.CuboidActivator;
 import fun.reactions.util.location.LocationUtils;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
@@ -82,7 +83,7 @@ public class MoveListener implements Listener, Reloadable {
         if (from == null || !LocationUtils.equalsPositionally(from, to)) {
             movement.onMove(player, from, to);
         }
-        ContextManager.triggerCuboid(player);
+        ReActions.getActivators().activate(CuboidActivator.TYPE, player);
     }
 
     public void initLocation(@NotNull Player player) {

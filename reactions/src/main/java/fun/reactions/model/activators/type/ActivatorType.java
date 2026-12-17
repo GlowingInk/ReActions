@@ -2,21 +2,43 @@ package fun.reactions.model.activators.type;
 
 import fun.reactions.model.Logic;
 import fun.reactions.model.activators.Activator;
-import fun.reactions.util.function.RaGenerator;
+import fun.reactions.model.environment.context.ContextSchema;
 import fun.reactions.util.naming.Named;
 import fun.reactions.util.parameter.Parameters;
 import org.bukkit.configuration.ConfigurationSection;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-// TODO Some kind of activator scheme
+import java.util.function.BiFunction;
+import java.util.function.BiPredicate;
+
+/**
+ * Describes a registered activator type, handling instantiation and activator lifecycle hooks.
+ */
+// TODO Some kind of activator creation scheme
 public interface ActivatorType extends Named {
-    static @NotNull ActivatorType of(@NotNull Class<? extends Activator> type, @NotNull String name, @NotNull RaGenerator<Parameters> creator) {
-        return of(type, name, creator, false);
+    /**
+     * Starts a builder for a {@link Typed} activator type backed by a {@link ContextSchema}
+     * using {@link Activator.Matchable#matches(Object)} as the matcher.
+     */
+    static <A extends Activator & Activator.Matchable<C>, C> @NotNull Builder<A, C> builder(
+            @NotNull Class<A> type,
+            @NotNull String name,
+            @NotNull BiFunction<Logic, Parameters, ? extends A> creator
+    ) {
+        return new Builder<>(type, name, creator, Activator.Matchable::matches);
     }
 
-    static @NotNull ActivatorType of(@NotNull Class<? extends Activator> type, @NotNull String name, @NotNull RaGenerator<Parameters> creator, boolean needBlock) {
-        return new Simple(type, name, creator, needBlock);
+    /**
+     * Starts a builder for a {@link Typed} activator type backed by a {@link ContextSchema}.
+     */
+    static <A extends Activator, C> @NotNull Builder<A, C> builder(
+            @NotNull Class<A> type,
+            @NotNull String name,
+            @NotNull BiFunction<Logic, Parameters, ? extends A> creator,
+            @NotNull BiPredicate<A, C> matcher
+    ) {
+        return new Builder<>(type, name, creator, matcher);
     }
 
     /**
@@ -52,43 +74,94 @@ public interface ActivatorType extends Named {
         return createActivator(logic, Parameters.fromConfiguration(cfg, Logic::isReservedKey));
     }
 
+    /**
+     * Lifecycle hook invoked when an activator of this type is registered.
+     */
     default void include(@NotNull Activator activator) { }
 
+    /**
+     * Lifecycle hook invoked when an activator of this type is unregistered.
+     */
     default void discard(@NotNull Activator activator) { }
 
-    boolean isNeedBlock();
+    /**
+     * Activator type bound to a context value {@code C}, providing matching and variable mapping
+     * without allocating per-activation context wrappers.
+     */
+    interface Typed<A extends Activator, C> extends ActivatorType {
+        @Override
+        @NotNull Class<A> getActivatorClass();
 
-    class Simple implements ActivatorType {
-        private final Class<? extends Activator> type;
-        private final RaGenerator<Parameters> creator;
-        private final boolean needBlock;
+        /**
+         * Schema mapping {@code C} to player, async state, and local variables.
+         */
+        @NotNull ContextSchema<C> getContextSchema();
+
+        /**
+         * Tests whether {@code activator} should execute for {@code context}.
+         */
+        boolean matches(@NotNull A activator, @NotNull C context);
+    }
+
+    final class Builder<A extends Activator, C> {
+        private final Class<A> activatorClass;
         private final String name;
+        private final BiFunction<Logic, Parameters, ? extends A> creator;
+        private final BiPredicate<A, C> matcher;
+        private ContextSchema<C> schema = ContextSchema.empty();
 
-        private Simple(Class<? extends Activator> type, String name, RaGenerator<Parameters> creator, boolean needBlock) {
-            this.type = type;
-            this.creator = creator;
-            this.needBlock = needBlock;
+        Builder(
+                @NotNull Class<A> activatorClass,
+                @NotNull String name,
+                @NotNull BiFunction<Logic, Parameters, ? extends A> creator,
+                @NotNull BiPredicate<A, C> matcher
+        ) {
+            this.activatorClass = activatorClass;
             this.name = name;
+            this.creator = creator;
+            this.matcher = matcher;
         }
 
-        @Override
-        public @NotNull Class<? extends Activator> getActivatorClass() {
-            return type;
+        public @NotNull Builder<A, C> schema(@NotNull ContextSchema<C> schema) {
+            this.schema = schema;
+            return this;
         }
 
-        @Override
-        public @NotNull String getName() {
-            return name;
+        public @NotNull Typed<A, C> build() {
+            return new BuiltType<>(activatorClass, name, creator, matcher, schema);
         }
 
-        @Override
-        public Activator createActivator(@NotNull Logic logic, @NotNull Parameters params) {
-            return creator.apply(logic, params);
-        }
+        private record BuiltType<A extends Activator, C>(
+                @NotNull Class<A> activatorClass,
+                @NotNull String name,
+                @NotNull BiFunction<Logic, Parameters, ? extends A> creator,
+                @NotNull BiPredicate<A, C> matcher,
+                @NotNull ContextSchema<C> schema
+        ) implements Typed<A, C> {
+            @Override
+            public @NotNull String getName() {
+                return name;
+            }
 
-        @Override
-        public boolean isNeedBlock() {
-            return needBlock;
+            @Override
+            public @NotNull Class<A> getActivatorClass() {
+                return activatorClass;
+            }
+
+            @Override
+            public @Nullable Activator createActivator(@NotNull Logic logic, @NotNull Parameters params) {
+                return creator.apply(logic, params);
+            }
+
+            @Override
+            public @NotNull ContextSchema<C> getContextSchema() {
+                return schema;
+            }
+
+            @Override
+            public boolean matches(@NotNull A activator, @NotNull C context) {
+                return matcher.test(activator, context);
+            }
         }
     }
 }

@@ -3,10 +3,9 @@ package fun.reactions.module.worldedit.activators;
 import fun.reactions.ReActions;
 import fun.reactions.areas.AreaProvider;
 import fun.reactions.model.Logic;
-import fun.reactions.model.activators.ActivationContext;
 import fun.reactions.model.activators.Activator;
-import fun.reactions.model.environment.Variable;
-import fun.reactions.model.environment.variables.LocationVariable;
+import fun.reactions.model.activators.type.ActivatorType;
+import fun.reactions.model.environment.context.ContextSchema;
 import fun.reactions.util.item.ItemUtils;
 import fun.reactions.util.location.LocationUtils;
 import fun.reactions.util.naming.Aliased;
@@ -17,14 +16,22 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.Map;
-
 /**
  * @author MaxDikiy
  * @since 17/10/2017
  */
 @Aliased.Names("WECHANGE")
-public class WeChangeActivator extends Activator {
+public class WeChangeActivator extends Activator implements Activator.Matchable<WeChangeActivator.Input> {
+    public static final ActivatorType.Typed<WeChangeActivator, Input> TYPE =
+            ActivatorType.builder(WeChangeActivator.class, "WE_CHANGE", WeChangeActivator::create)
+                    .schema(ContextSchema.<Input>builder()
+                            .player(Input::player)
+                            .cancellable(Input::isCancelled, Input::setCancelled)
+                            .enumVar("blocktype", Input::blockType)
+                            .var("blocklocation", i -> LocationUtils.locationToString(i.location()))
+                            .location("block_location", Input::location)
+                            .build())
+                    .build();
 
     private final Material blockType;
     private final String region;
@@ -42,12 +49,11 @@ public class WeChangeActivator extends Activator {
     }
 
     @Override
-    public boolean checkContext(@NotNull ActivationContext context) {
-        Context e = (Context) context;
-        if (!checkBlockType(e.getBlockType())) return false;
+    public boolean matches(@NotNull Input input) {
+        if (!checkBlockType(input.blockType())) return false;
         if (region.isEmpty()) return true;
         AreaProvider regions = ReActions.getAreas().getArea("region");
-        return regions != null && regions.contains(region, e.getLocation());
+        return regions != null && regions.contains(region, input.location());
     }
 
     private boolean checkBlockType(Material check) {
@@ -60,42 +66,36 @@ public class WeChangeActivator extends Activator {
         cfg.set("region", region);
     }
 
-    /**
-     * @author MaxDikiy
-     * @since 17/10/2017
-     */
-    public static class Context extends ActivationContext {
+    public static final class Input {
+        private final @NotNull Player player;
+        private final @NotNull Location location;
+        private final @NotNull Material blockType;
+        private boolean cancelled;
 
-        private final Location location;
-        private final Material blockType;
-
-        public Context(Player player, Location location, Material blockType) {
-            super(player);
+        public Input(@NotNull Player player, @NotNull Location location, @NotNull Material blockType) {
+            this.player = player;
             this.location = location;
             this.blockType = blockType;
         }
 
-        @Override
-        public @NotNull Class<? extends Activator> getType() {
-            return WeChangeActivator.class;
+        public @NotNull Player player() {
+            return player;
         }
 
-        @Override
-        protected @NotNull Map<String, Variable> prepareVariables() {
-            return Map.of(
-                    CANCEL_EVENT, Variable.value(false),
-                    "blocktype", Variable.value(blockType),
-                    "blocklocation", Variable.value(LocationUtils.locationToString(location)),
-                    "block_location", new LocationVariable(location)
-            );
+        public @NotNull Location location() {
+            return location;
         }
 
-        public Location getLocation() {
-            return this.location;
+        public @NotNull Material blockType() {
+            return blockType;
         }
 
-        public Material getBlockType() {
-            return this.blockType;
+        public boolean isCancelled() {
+            return cancelled;
+        }
+
+        public void setCancelled(boolean cancelled) {
+            this.cancelled = cancelled;
         }
     }
 }

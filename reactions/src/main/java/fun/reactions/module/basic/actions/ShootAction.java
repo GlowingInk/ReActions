@@ -30,7 +30,7 @@ import fun.reactions.model.activity.actions.Action;
 import fun.reactions.model.environment.Environment;
 import fun.reactions.model.environment.Variable;
 import fun.reactions.model.environment.Variables;
-import fun.reactions.module.basic.ContextManager;
+import fun.reactions.module.basic.activators.FunctionActivator;
 import fun.reactions.util.Rng;
 import fun.reactions.util.item.ItemUtils;
 import fun.reactions.util.location.LocationUtils;
@@ -134,7 +134,7 @@ public class ShootAction implements Action, Activity.Personal, Reloadable, Liste
             vars.put("shooter", Variable.value(shooter.getName()));
             vars.put("shooterloc", Variable.value(LocationUtils.locationToString(shooter.getLocation())));
         }
-        ContextManager.triggerFunction(shooter, param, new Variables(vars));
+        FunctionActivator.trigger(shooter, param, new Variables(vars));
     }
 
     private List<Block> getBeam(LivingEntity p, int distance) {

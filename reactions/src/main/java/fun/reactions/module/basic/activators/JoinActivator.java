@@ -23,15 +23,24 @@
 package fun.reactions.module.basic.activators;
 
 import fun.reactions.model.Logic;
-import fun.reactions.model.activators.ActivationContext;
 import fun.reactions.model.activators.Activator;
+import fun.reactions.model.activators.type.ActivatorType;
+import fun.reactions.model.environment.context.ContextSchema;
 import fun.reactions.util.parameter.Parameters;
 import ink.glowing.utils.bool.TriState;
 import org.bukkit.configuration.ConfigurationSection;
-import org.bukkit.entity.Player;
+import org.bukkit.event.player.PlayerEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.jetbrains.annotations.NotNull;
 
-public class JoinActivator extends Activator {
+public class JoinActivator extends Activator implements Activator.Matchable<PlayerJoinEvent> {
+    public static final ActivatorType.Typed<JoinActivator, PlayerJoinEvent> TYPE =
+            ActivatorType.builder(JoinActivator.class, "JOIN", JoinActivator::create)
+                    .schema(ContextSchema.<PlayerJoinEvent>builder()
+                            .player(PlayerEvent::getPlayer)
+                            .build())
+                    .build();
+
     private final TriState firstJoin;
 
     private JoinActivator(Logic base, TriState firstJoin) {
@@ -44,28 +53,12 @@ public class JoinActivator extends Activator {
     }
 
     @Override
-    public boolean checkContext(@NotNull ActivationContext context) {
-        Context ce = (Context) context;
-        return firstJoin.isValidFor(ce.firstJoin);
+    public boolean matches(@NotNull PlayerJoinEvent event) {
+        return firstJoin.isValidFor(!event.getPlayer().hasPlayedBefore());
     }
 
     @Override
     public void saveOptions(@NotNull ConfigurationSection cfg) {
         cfg.set("first-join", Parameters.TRI.name(firstJoin));
-    }
-
-    public static class Context extends ActivationContext {
-        private final boolean firstJoin;
-
-        public Context(Player p, boolean firstJoin) {
-            super(p);
-            this.firstJoin = firstJoin;
-        }
-
-        @Override
-        public @NotNull Class<? extends Activator> getType() {
-            return JoinActivator.class;
-        }
-        // TODO: Message
     }
 }

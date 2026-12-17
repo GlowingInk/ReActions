@@ -23,7 +23,7 @@
 package fun.reactions.time.timers;
 
 import fun.reactions.ReActions;
-import fun.reactions.module.basic.ContextManager;
+import fun.reactions.module.basic.activators.FunctionActivator;
 import fun.reactions.util.ConfigUtils;
 import fun.reactions.util.parameter.Parameters;
 import ink.glowing.utils.hash.CaseInsensitive;
@@ -145,7 +145,7 @@ public class TimersManager { // TODO Rework from scratch; maybe rework with Wait
         ingameTimer = Bukkit.getScheduler().runTaskTimerAsynchronously(ReActions.getPlugin(), () -> {
             for (Timer.Ingame timer : getIngameTimers().values()) {
                 if (timer.isTimeToRun()) {
-                    Bukkit.getScheduler().runTask(ReActions.getPlugin(), () -> ContextManager.triggerFunction(null, timer.getParams()));
+                    Bukkit.getScheduler().runTask(ReActions.getPlugin(), () -> FunctionActivator.trigger(null, timer.getParams()));
                 }
             }
         }, 1, 4);
@@ -156,7 +156,7 @@ public class TimersManager { // TODO Rework from scratch; maybe rework with Wait
         serverTimer = Bukkit.getScheduler().runTaskTimerAsynchronously(ReActions.getPlugin(), () -> {
             for (Timer.Server timer : getServerTimers().values()) {
                 if (timer.isTimeToRun()) {
-                    Bukkit.getScheduler().runTask(ReActions.getPlugin(), () -> ContextManager.triggerFunction(null, timer.getParams()));
+                    Bukkit.getScheduler().runTask(ReActions.getPlugin(), () -> FunctionActivator.trigger(null, timer.getParams()));
                 }
             }
         }, 1, 20);

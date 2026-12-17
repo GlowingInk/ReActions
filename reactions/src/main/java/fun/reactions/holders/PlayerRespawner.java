@@ -41,7 +41,7 @@ public final class PlayerRespawner {
     private static final Map<UUID, LivingEntity> players = new HashMap<>();
     private static final Map<UUID, Location> deathPoints = new HashMap<>();
 
-    private PlayerRespawner() {}
+    private PlayerRespawner() { }
 
     public static void addPlayerRespawn(PlayerDeathEvent event) {
         Player deadPlayer = event.getEntity();
@@ -60,7 +60,10 @@ public final class PlayerRespawner {
         DeathCause d = killer == null ?
                 DeathCause.OTHER :
                 killer.getType() == EntityType.PLAYER ? DeathCause.PVP : DeathCause.PVE;
-        ReActions.getActivators().activate(new RespawnActivator.Context(player, killer, d, respawnLoc));
+        ReActions.getActivators().activate(
+                RespawnActivator.TYPE,
+                new RespawnActivator.Input(player, killer, d, respawnLoc)
+        );
     }
 
 }

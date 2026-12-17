@@ -1,22 +1,30 @@
 package fun.reactions.module.basic.activators;
 
 import fun.reactions.model.Logic;
-import fun.reactions.model.activators.ActivationContext;
 import fun.reactions.model.activators.Activator;
-import fun.reactions.model.environment.Variable;
+import fun.reactions.model.activators.type.ActivatorType;
+import fun.reactions.model.environment.context.ContextSchema;
 import fun.reactions.util.parameter.Parameters;
 import ink.glowing.utils.bool.TriState;
 import org.bukkit.configuration.ConfigurationSection;
-import org.bukkit.entity.Player;
+import org.bukkit.event.player.PlayerEvent;
+import org.bukkit.event.player.PlayerToggleFlightEvent;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.Map;
 
 /**
  * @author MaxDikiy
  * @since 05/02/2017
  */
-public class FlightActivator extends Activator {
+public class FlightActivator extends Activator implements Activator.Matchable<PlayerToggleFlightEvent> {
+    public static final ActivatorType.Typed<FlightActivator, PlayerToggleFlightEvent> TYPE =
+            ActivatorType.builder(FlightActivator.class, "FLIGHT", FlightActivator::create)
+                    .schema(ContextSchema.<PlayerToggleFlightEvent>builder()
+                            .player(PlayerEvent::getPlayer)
+                            .cancellable()
+                            .boolVar("flight", PlayerToggleFlightEvent::isFlying)
+                            .build())
+                    .build();
+
     private final TriState flight;
 
     private FlightActivator(Logic base, TriState type) {
@@ -29,39 +37,12 @@ public class FlightActivator extends Activator {
     }
 
     @Override
-    public boolean checkContext(@NotNull ActivationContext context) {
-        Context fe = (Context) context;
-        return flight.isValidFor(fe.flying);
+    public boolean matches(@NotNull PlayerToggleFlightEvent event) {
+        return flight.isValidFor(event.isFlying());
     }
 
     @Override
     public void saveOptions(@NotNull ConfigurationSection cfg) {
         cfg.set("flight", Parameters.TRI.name(flight));
-    }
-
-    /**
-     * @author MaxDikiy
-     * @since 05/02/2017
-     */
-    public static class Context extends ActivationContext {
-        private final boolean flying;
-
-        public Context(Player p, boolean flying) {
-            super(p);
-            this.flying = flying;
-        }
-
-        @Override
-        public @NotNull Class<? extends Activator> getType() {
-            return FlightActivator.class;
-        }
-
-        @Override
-        protected @NotNull Map<String, Variable> prepareVariables() {
-            return Map.of(
-                    CANCEL_EVENT, Variable.value(false),
-                    "flight", Variable.value(flying)
-            );
-        }
     }
 }

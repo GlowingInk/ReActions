@@ -38,7 +38,7 @@ public final class PushBack {
 
     private static boolean horizontalPushback;
 
-    private PushBack() {}
+    private PushBack() { }
 
     public static void acceptReload(@NotNull RaConfiguration config) {
         horizontalPushback = config.reactionsCfg().horizontalPushback();

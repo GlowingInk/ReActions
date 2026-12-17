@@ -4,6 +4,8 @@ import fun.reactions.ReActions;
 import fun.reactions.model.Logic;
 import fun.reactions.model.activators.type.ActivatorType;
 import fun.reactions.model.activators.type.ActivatorTypesRegistry;
+import fun.reactions.model.environment.Variables;
+import fun.reactions.model.environment.context.ContextSchema;
 import fun.reactions.util.ConfigUtils;
 import fun.reactions.util.collections.CollectionUtils;
 import ink.glowing.utils.hash.CaseInsensitive;
@@ -260,30 +262,34 @@ public class ActivatorsManager {
         }
     }
 
-    public void activate(@NotNull ActivationContext context, @NotNull String id) {
-        Activator activator = activatorsByNames.get(id);
-        if (activator != null) {
-            context.initialize();
-            activator.executeActivator(context);
+    @SuppressWarnings("unchecked")
+    public <A extends Activator, C> boolean activate(@NotNull ActivatorType.Typed<A, C> type, @NotNull C context) {
+        Set<Activator> activators = activatorsByTypes.get(type.getActivatorClass());
+        if (activators == null || activators.isEmpty()) return false;
+        ContextSchema<C> schema = type.getContextSchema();
+        Variables vars = null;
+        boolean executed = false;
+        for (Activator raw : activators) {
+            A activator = (A) raw;
+            if (!type.matches(activator, context)) continue;
+            if (vars == null) vars = new Variables(schema, context, platform);
+            activator.executeLogic(schema, context, vars);
+            executed = true;
         }
+        return executed;
     }
 
-    public static void executeLogic(@NotNull ActivationContext context, @NotNull Collection<? extends Activator> activators) {
+    public static <C> void executeLogic(
+            @NotNull ContextSchema<C> schema,
+            @NotNull C context,
+            @NotNull Collection<? extends Activator> activators
+    ) {
         if (activators.isEmpty()) return;
-        context.initialize();
+        ReActions.Platform platform = activators.iterator().next().getLogic().getPlatform();
+        Variables vars = new Variables(schema, context, platform);
         for (Activator activator : activators) {
-            activator.executeLogic(context);
+            activator.executeLogic(schema, context, vars);
         }
-    }
-
-    public boolean activate(@NotNull ActivationContext context) {
-        Set<Activator> activators = activatorsByTypes.get(context.getType());
-        if (activators == null) return false;
-        context.initialize();
-        for (Activator activator : activators) {
-            activator.executeActivator(context);
-        }
-        return true;
     }
 
     public @NotNull Search search() {

@@ -1,23 +1,31 @@
 package fun.reactions.module.basic.activators;
 
 import fun.reactions.model.Logic;
-import fun.reactions.model.activators.ActivationContext;
 import fun.reactions.model.activators.Activator;
-import fun.reactions.model.environment.Variable;
+import fun.reactions.model.activators.type.ActivatorType;
+import fun.reactions.model.environment.context.ContextSchema;
 import fun.reactions.util.parameter.Parameters;
 import ink.glowing.utils.EnumUtils;
 import org.bukkit.GameMode;
 import org.bukkit.configuration.ConfigurationSection;
-import org.bukkit.entity.Player;
+import org.bukkit.event.player.PlayerEvent;
+import org.bukkit.event.player.PlayerGameModeChangeEvent;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.Map;
 
 /**
  * @author MaxDikiy
  * @since 27/10/2017
  */
-public class GameModeActivator extends Activator {
+public class GameModeActivator extends Activator implements Activator.Matchable<PlayerGameModeChangeEvent> {
+    public static final ActivatorType.Typed<GameModeActivator, PlayerGameModeChangeEvent> TYPE =
+            ActivatorType.builder(GameModeActivator.class, "GAMEMODE", GameModeActivator::create)
+                    .schema(ContextSchema.<PlayerGameModeChangeEvent>builder()
+                            .player(PlayerEvent::getPlayer)
+                            .cancellable()
+                            .enumVar("gamemode", PlayerGameModeChangeEvent::getNewGameMode)
+                            .build())
+                    .build();
+
     private final GameMode gameMode;
 
     private GameModeActivator(Logic base, GameMode gameMode) {
@@ -31,9 +39,8 @@ public class GameModeActivator extends Activator {
     }
 
     @Override
-    public boolean checkContext(@NotNull ActivationContext context) {
-        Context e = (Context) context;
-        return gameModeCheck(e.gameMode);
+    public boolean matches(@NotNull PlayerGameModeChangeEvent event) {
+        return gameModeCheck(event.getNewGameMode());
     }
 
     private boolean gameModeCheck(GameMode gm) {
@@ -44,31 +51,5 @@ public class GameModeActivator extends Activator {
     @Override
     public void saveOptions(@NotNull ConfigurationSection cfg) {
         cfg.set("gamemode", gameMode == null ? "ANY" : gameMode.name());
-    }
-
-    /**
-     * @author MaxDikiy
-     * @since 27/10/2017
-     */
-    public static class Context extends ActivationContext {
-        private final GameMode gameMode;
-
-        public Context(Player player, GameMode gameMode) {
-            super(player);
-            this.gameMode = gameMode;
-        }
-
-        @Override
-        public @NotNull Class<? extends Activator> getType() {
-            return GameModeActivator.class;
-        }
-
-        @Override
-        protected @NotNull Map<String, Variable> prepareVariables() {
-            return Map.of(
-                    CANCEL_EVENT, Variable.value(false),
-                    "gamemode", Variable.value(gameMode)
-            );
-        }
     }
 }

@@ -23,14 +23,13 @@
 package fun.reactions.module.basic.activators;
 
 import fun.reactions.model.Logic;
-import fun.reactions.model.activators.ActivationContext;
 import fun.reactions.model.activators.Activator;
 import fun.reactions.model.activators.ActivatorsManager;
 import fun.reactions.model.activators.type.ActivatorType;
 import fun.reactions.model.environment.Variable;
-import fun.reactions.model.environment.Variables;
+import fun.reactions.model.environment.context.ContextSchema;
+import fun.reactions.model.environment.context.DynamicContextVars;
 import fun.reactions.util.Utils;
-import fun.reactions.util.function.FunctionalUtils;
 import fun.reactions.util.naming.Aliased;
 import fun.reactions.util.num.NumberUtils;
 import fun.reactions.util.parameter.Parameters;
@@ -42,7 +41,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 @Aliased.Names("MSG")
@@ -74,12 +72,6 @@ public class MessageActivator extends Activator {
     }
 
     @Override
-    public boolean checkContext(@NotNull ActivationContext context) {
-        Context message = (Context) context;
-        return (source == Source.ALL || source == message.source) && filter(message.message);
-    }
-
-    @Override
     public boolean isValid() {
         return !Utils.isStringEmpty(mask);
     }
@@ -94,13 +86,84 @@ public class MessageActivator extends Activator {
         };
     }
 
-    public static final class Type implements ActivatorType {
+    public static final class Type implements ActivatorType.Typed<MessageActivator, Input> {
+        private static final Pattern NOT_D = Pattern.compile("\\D+");
+
+        private static final ContextSchema<Input> SCHEMA = ContextSchema.<Input>builder()
+                .player(Input::player)
+                .cancellable(Input::isCancelled, Input::setCancelled)
+                .var("message", Input::message, Input::setMessage)
+                .dynamic(new DynamicContextVars<>() {
+                    @Override
+                    public boolean has(@NotNull Input input, @NotNull String path) {
+                        return resolve(input, path) != null;
+                    }
+
+                    @Override
+                    public @Nullable String resolve(@NotNull Input input, @NotNull String path) {
+                        String key = path.toLowerCase(Locale.ROOT);
+                        return switch (key) {
+                            case "word-count" -> Integer.toString(input.info().words.size());
+                            case "num-count" -> Integer.toString(input.info().nums.size());
+                            case "int-count" -> Integer.toString(input.info().ints.size());
+                            default -> resolveIndexed(input, key);
+                        };
+                    }
+
+                    @Override
+                    public void materialize(@NotNull Input input, @NotNull Map<String, Variable> out) {
+                        MessageInfo info = input.info();
+                        for (int i = 0; i < info.words.size(); i++) {
+                            int j = i + 1;
+                            String word = info.words.get(i);
+                            out.put("word" + j, Variable.value(word));
+                            out.put("wnum" + j, Variable.value(NOT_D.matcher(word).replaceAll("")));
+                            out.put("num" + j, Variable.value(info.nums.size() > i ? info.nums.get(i) : ""));
+                            out.put("int" + j, Variable.value(info.ints.size() > i ? info.ints.get(i) : ""));
+                        }
+                        out.put("word-count", Variable.value(Integer.toString(info.words.size())));
+                        out.put("num-count", Variable.value(Integer.toString(info.nums.size())));
+                        out.put("int-count", Variable.value(Integer.toString(info.ints.size())));
+                    }
+                })
+                .build();
+
         private final Map<Source, List<MessageActivator>> activators = new EnumMap<>(Source.class);
 
         public Type() {
             for (Source source : Source.values()) {
                 activators.put(source, new CopyOnWriteArrayList<>());
             }
+        }
+
+        private static @Nullable String resolveIndexed(@NotNull Input input, @NotNull String key) {
+            if (key.startsWith("word")) {
+                int index = DynamicContextVars.parsePositiveIndex(key, 4) - 1;
+                if (index < 0) return null;
+                MessageInfo info = input.info();
+                return index < info.words.size() ? info.words.get(index) : null;
+            }
+            if (key.startsWith("wnum")) {
+                int index = DynamicContextVars.parsePositiveIndex(key, 4) - 1;
+                if (index < 0) return null;
+                MessageInfo info = input.info();
+                return index < info.words.size() ? NOT_D.matcher(info.words.get(index)).replaceAll("") : null;
+            }
+            if (key.startsWith("num")) {
+                int index = DynamicContextVars.parsePositiveIndex(key, 3) - 1;
+                if (index < 0) return null;
+                MessageInfo info = input.info();
+                if (index >= info.words.size()) return null;
+                return index < info.nums.size() ? info.nums.get(index) : "";
+            }
+            if (key.startsWith("int")) {
+                int index = DynamicContextVars.parsePositiveIndex(key, 3) - 1;
+                if (index < 0) return null;
+                MessageInfo info = input.info();
+                if (index >= info.words.size()) return null;
+                return index < info.ints.size() ? info.ints.get(index) : "";
+            }
+            return null;
         }
 
         @Override
@@ -114,13 +177,19 @@ public class MessageActivator extends Activator {
         }
 
         @Override
-        public @NotNull Activator createActivator(@NotNull Logic logic, @NotNull Parameters params) {
-            return create(logic, params);
+        public @NotNull ContextSchema<Input> getContextSchema() {
+            return SCHEMA;
         }
 
         @Override
-        public boolean isNeedBlock() {
-            return false;
+        public boolean matches(@NotNull MessageActivator activator, @NotNull Input input) {
+            return (activator.source == Source.ALL || activator.source == input.source()) &&
+                    activator.filter(input.message());
+        }
+
+        @Override
+        public @NotNull Activator createActivator(@NotNull Logic logic, @NotNull Parameters params) {
+            return create(logic, params);
         }
 
         @Override
@@ -135,17 +204,17 @@ public class MessageActivator extends Activator {
             activators.get(message.source).remove(message);
         }
 
-        public @NotNull Optional<Variables> trigger(
+        public @Nullable Input trigger(
                 @Nullable CommandSender sender,
                 @NotNull Source source,
                 @NotNull String message
         ) {
             MessageActivator activator = find(source, message);
             if (activator == null && source != Source.ALL) activator = find(Source.ALL, message);
-            if (activator == null) return Optional.empty();
-            Context context = new Context(sender instanceof Player player ? player : null, source, message);
-            ActivatorsManager.executeLogic(context, List.of(activator));
-            return context.getVariables();
+            if (activator == null) return null;
+            Input input = new Input(sender instanceof Player player ? player : null, source, message);
+            ActivatorsManager.executeLogic(SCHEMA, input, List.of(activator));
+            return input;
         }
 
         private @Nullable MessageActivator find(@NotNull Source source, @NotNull String message) {
@@ -203,68 +272,74 @@ public class MessageActivator extends Activator {
         }
     }
 
-    public static class Context extends ActivationContext {
-        public static final String MESSAGE = "message";
-        private static final Pattern NOT_D = Pattern.compile("\\D+");
+    public static final class Input {
+        private final @Nullable Player player;
+        private final @NotNull Source source;
+        private @NotNull String message;
+        private boolean cancelled;
+        private @Nullable MessageInfo info;
 
-        private final Source source;
-        private final String message;
-
-        public Context(@Nullable Player player, @NotNull Source source, @NotNull String message) {
-            super(player);
+        public Input(@Nullable Player player, @NotNull Source source, @NotNull String message) {
+            this.player = player;
             this.source = source;
             this.message = message;
         }
 
-        @Override
-        public @NotNull Class<? extends Activator> getType() {
-            return MessageActivator.class;
+        public @Nullable Player player() {
+            return player;
         }
 
-        @Override
-        protected @NotNull Map<String, Variable> prepareVariables() {
-            Map<String, Variable> vars = new HashMap<>();
-            vars.put(CANCEL_EVENT, Variable.value(false));
-            vars.put(MESSAGE, Variable.value(message));
-            String[] words = message.split(" ");
-            Supplier<MessageInfo> msgInfo = FunctionalUtils.asSafeCaching(() -> new MessageInfo(words));
-            for (int i = 0; i < words.length; i++) {
-                int index = i;
-                int j = i + 1;
-                vars.put("word" + j, Variable.lazy(() -> msgInfo.get().words.get(index)));
-                vars.put("wnum" + j, Variable.lazy(() -> NOT_D.matcher(msgInfo.get().words.get(index)).replaceAll("")));
-                vars.put("num" + j, Variable.lazy(() -> msgInfo.get().nums.size() > index ? msgInfo.get().nums.get(index) : ""));
-                vars.put("int" + j, Variable.lazy(() -> msgInfo.get().ints.size() > index ? msgInfo.get().ints.get(index) : ""));
+        public @NotNull Source source() {
+            return source;
+        }
+
+        public @NotNull String message() {
+            return message;
+        }
+
+        public void setMessage(@NotNull String message) {
+            this.message = message;
+            this.info = null;
+        }
+
+        public boolean isCancelled() {
+            return cancelled;
+        }
+
+        public void setCancelled(boolean cancelled) {
+            this.cancelled = cancelled;
+        }
+
+        private @NotNull MessageInfo info() {
+            if (info == null) {
+                info = new MessageInfo(message.split(" "));
             }
-            vars.put("word-count", Variable.lazy(() -> Integer.toString(msgInfo.get().words.size())));
-            vars.put("num-count", Variable.lazy(() -> Integer.toString(msgInfo.get().nums.size())));
-            vars.put("int-count", Variable.lazy(() -> Integer.toString(msgInfo.get().ints.size())));
-            return vars;
+            return info;
         }
+    }
 
-        private static class MessageInfo {
-            private final List<String> words;
-            private final List<String> nums;
-            private final List<String> ints;
+    private static final class MessageInfo {
+        private final List<String> words;
+        private final List<String> nums;
+        private final List<String> ints;
 
-            private MessageInfo(String[] args) {
-                if (args.length > 0) {
-                    this.words = Arrays.asList(args);
-                    this.nums = new ArrayList<>(0);
-                    this.ints = new ArrayList<>(0);
-                    for (String arg : args) {
-                        if (NumberUtils.IS_NUMBER.test(arg)) {
-                            nums.add(arg);
-                            if (NumberUtils.IS_INTEGER.test(arg)) {
-                                ints.add(arg);
-                            }
+        private MessageInfo(String[] args) {
+            if (args.length > 0) {
+                this.words = Arrays.asList(args);
+                this.nums = new ArrayList<>(0);
+                this.ints = new ArrayList<>(0);
+                for (String arg : args) {
+                    if (NumberUtils.IS_NUMBER.test(arg)) {
+                        nums.add(arg);
+                        if (NumberUtils.IS_INTEGER.test(arg)) {
+                            ints.add(arg);
                         }
                     }
-                } else {
-                    this.words = List.of();
-                    this.nums = List.of();
-                    this.ints = List.of();
                 }
+            } else {
+                this.words = List.of();
+                this.nums = List.of();
+                this.ints = List.of();
             }
         }
     }

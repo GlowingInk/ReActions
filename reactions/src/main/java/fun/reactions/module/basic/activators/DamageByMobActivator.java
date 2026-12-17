@@ -1,27 +1,35 @@
 package fun.reactions.module.basic.activators;
 
 import fun.reactions.model.Logic;
-import fun.reactions.model.activators.ActivationContext;
 import fun.reactions.model.activators.Activator;
-import fun.reactions.model.environment.Variable;
-import fun.reactions.model.environment.variables.EntityVariable;
+import fun.reactions.model.activators.type.ActivatorType;
+import fun.reactions.model.environment.context.ContextSchema;
 import fun.reactions.util.location.LocationUtils;
 import fun.reactions.util.mob.EntityUtils;
 import fun.reactions.util.parameter.Parameters;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Entity;
-import org.bukkit.entity.Player;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.Map;
 
 /**
  * @author MaxDikiy
  * @since 25/06/2017
  */
 // TODO: Assemble to one activator
-public class DamageByMobActivator extends Activator {
+public class DamageByMobActivator extends Activator implements Activator.Matchable<EntityDamageByEntityEvent> {
+    public static final ActivatorType.Typed<DamageByMobActivator, EntityDamageByEntityEvent> TYPE =
+            ActivatorType.builder(DamageByMobActivator.class, "DAMAGE_BY_MOB", DamageByMobActivator::create)
+                    .schema(ContextSchema.<EntityDamageByEntityEvent>builder()
+                            .include(DamageActivator.TYPE.getContextSchema())
+                            .var("damagerlocation", e -> LocationUtils.locationToString(e.getDamager().getLocation()))
+                            .enumVar("damagertype", e -> e.getDamager().getType())
+                            .enumVar("entitytype", e -> e.getDamager().getType())
+                            .var("damagername", e -> EntityUtils.getEntityDisplayName(e.getDamager()))
+                            .entity("entity", EntityDamageByEntityEvent::getDamager)
+                            .build())
+                    .build();
 
     private final String damagerName;
     // TODO: Use EntityType
@@ -48,12 +56,9 @@ public class DamageByMobActivator extends Activator {
     }
 
     @Override
-    public boolean checkContext(@NotNull ActivationContext context) {
-        Context pde = (Context) context;
+    public boolean matches(@NotNull EntityDamageByEntityEvent event) {
         if (damagerType.isEmpty()) return false;
-        Entity damager = pde.damager;
-        if (damager != null && !isActivatorDamager(damager)) return false;
-        return damageCauseCheck(pde.cause);
+        return isActivatorDamager(event.getDamager()) && damageCauseCheck(event.getCause());
     }
 
     private boolean isActivatorDamager(Entity damager) {
@@ -77,35 +82,5 @@ public class DamageByMobActivator extends Activator {
         cfg.set("damager-name", damagerName);
         cfg.set("entity-type", entityType);
         cfg.set("cause", damageCause);
-    }
-
-    /**
-     * @author MaxDikiy
-     * @since 25/06/2017
-     */
-    public static class Context extends DamageActivator.Context {
-
-        private final Entity damager;
-
-        public Context(Player player, Entity damager, EntityDamageEvent.DamageCause cause, double damage, double finalDamage) {
-            super(player, cause, "ENTITY", damage, finalDamage);
-            this.damager = damager;
-        }
-
-        @Override
-        public @NotNull Class<? extends Activator> getType() {
-            return DamageByMobActivator.class;
-        }
-
-        @Override
-        protected @NotNull Map<String, Variable> prepareVariables() {
-            Map<String, Variable> vars =  super.prepareVariables();
-            vars.put("damagerlocation", Variable.value(LocationUtils.locationToString(damager.getLocation())));
-            vars.put("damagertype", Variable.value(damager.getType()));
-            vars.put("entitytype", Variable.value(damager.getType()));
-            vars.put("damagername", Variable.value(EntityUtils.getEntityDisplayName(damager)));
-            vars.put("entity", new EntityVariable(damager));
-            return vars;
-        }
     }
 }

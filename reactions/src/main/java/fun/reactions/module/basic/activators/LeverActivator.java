@@ -23,10 +23,10 @@
 package fun.reactions.module.basic.activators;
 
 import fun.reactions.model.Logic;
-import fun.reactions.model.activators.ActivationContext;
 import fun.reactions.model.activators.Activator;
 import fun.reactions.model.activators.Locatable;
-import fun.reactions.model.environment.Variable;
+import fun.reactions.model.activators.type.ActivatorType;
+import fun.reactions.model.environment.context.ContextSchema;
 import fun.reactions.util.location.position.ImplicitPosition;
 import fun.reactions.util.parameter.BlockParameters;
 import fun.reactions.util.parameter.Parameters;
@@ -36,12 +36,19 @@ import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.type.Switch;
 import org.bukkit.configuration.ConfigurationSection;
-import org.bukkit.entity.Player;
+import org.bukkit.event.player.PlayerEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.Map;
+public class LeverActivator extends Activator implements Locatable, Activator.Matchable<PlayerInteractEvent> {
+    public static final ActivatorType.Typed<LeverActivator, PlayerInteractEvent> TYPE =
+            ActivatorType.builder(LeverActivator.class, "LEVER", LeverActivator::create)
+                    .schema(ContextSchema.<PlayerInteractEvent>builder()
+                            .player(PlayerEvent::getPlayer)
+                            .cancellable()
+                            .build())
+                    .build();
 
-public class LeverActivator extends Activator implements Locatable {
     private final TriState state;
     private final ImplicitPosition pos;
 
@@ -64,10 +71,10 @@ public class LeverActivator extends Activator implements Locatable {
     }
 
     @Override
-    public boolean checkContext(@NotNull ActivationContext context) {
-        Context le = (Context) context;
-        if (!pos.isValidAt(le.leverBlock.getLocation())) return false;
-        if (!(le.leverBlock.getBlockData() instanceof Switch dataSwitch)) return false;
+    public boolean matches(@NotNull PlayerInteractEvent event) {
+        Block block = event.getClickedBlock();
+        if (block == null || !pos.isValidAt(block.getLocation())) return false;
+        if (!(block.getBlockData() instanceof Switch dataSwitch)) return false;
         return state.isValidFor(dataSwitch.isPowered());
     }
 
@@ -80,24 +87,5 @@ public class LeverActivator extends Activator implements Locatable {
     public void saveOptions(@NotNull ConfigurationSection cfg) {
         pos.intoConfiguration(cfg);
         cfg.set("lever-state", Parameters.TRI.name(state));
-    }
-
-    public static class Context extends ActivationContext {
-        private final Block leverBlock;
-
-        public Context(Player p, Block block) {
-            super(p);
-            this.leverBlock = block;
-        }
-
-        @Override
-        public @NotNull Class<? extends Activator> getType() {
-            return LeverActivator.class;
-        }
-
-        @Override
-        protected @NotNull Map<String, Variable> prepareVariables() {
-            return Map.of(CANCEL_EVENT, Variable.value(false));
-        }
     }
 }

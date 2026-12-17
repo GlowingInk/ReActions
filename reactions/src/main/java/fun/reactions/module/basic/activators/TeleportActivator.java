@@ -1,24 +1,30 @@
 package fun.reactions.module.basic.activators;
 
 import fun.reactions.model.Logic;
-import fun.reactions.model.activators.ActivationContext;
 import fun.reactions.model.activators.Activator;
-import fun.reactions.model.environment.Variable;
-import fun.reactions.model.environment.variables.LocationVariable;
-import fun.reactions.model.environment.variables.ReferenceVariable;
+import fun.reactions.model.activators.type.ActivatorType;
+import fun.reactions.model.environment.context.ContextSchema;
 import fun.reactions.util.naming.Aliased;
 import fun.reactions.util.parameter.Parameters;
 import ink.glowing.utils.EnumUtils;
-import org.bukkit.Location;
 import org.bukkit.configuration.ConfigurationSection;
-import org.bukkit.entity.Player;
+import org.bukkit.event.player.PlayerEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.player.PlayerTeleportEvent.TeleportCause;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.Map;
-
 @Aliased.Names("TP")
-public class TeleportActivator extends Activator {
+public class TeleportActivator extends Activator implements Activator.Matchable<PlayerTeleportEvent> {
+    public static final ActivatorType.Typed<TeleportActivator, PlayerTeleportEvent> TYPE =
+            ActivatorType.builder(TeleportActivator.class, "TELEPORT", TeleportActivator::create)
+                    .schema(ContextSchema.<PlayerTeleportEvent>builder()
+                            .player(PlayerEvent::getPlayer)
+                            .cancellable()
+                            .location("loc_to", PlayerTeleportEvent::getTo, PlayerTeleportEvent::setTo)
+                            .alias("location_to", "loc_to")
+                            .build())
+                    .build();
+
     private final TeleportCause cause;
     private final String worldTo;
 
@@ -35,45 +41,14 @@ public class TeleportActivator extends Activator {
     }
 
     @Override
-    public boolean checkContext(@NotNull ActivationContext context) {
-        Context tpStorage = (Context) context;
-        if (cause != null && tpStorage.cause != cause) return false;
-        return worldTo == null || tpStorage.worldTo.equalsIgnoreCase(worldTo);
+    public boolean matches(@NotNull PlayerTeleportEvent event) {
+        if (cause != null && event.getCause() != cause) return false;
+        return worldTo == null || event.getTo().getWorld().getName().equalsIgnoreCase(worldTo);
     }
 
     @Override
     public void saveOptions(@NotNull ConfigurationSection cfg) {
         cfg.set("cause", cause == null ? null : cause.name());
         cfg.set("world", worldTo);
-    }
-
-    public static class Context extends ActivationContext {
-        public static final String LOCATION_TO = "loc_to";
-
-        private final TeleportCause cause;
-        private final String worldTo;
-        private final Location to;
-
-        public Context(Player player, TeleportCause cause, Location to) {
-            super(player);
-            this.cause = cause;
-            this.worldTo = to.getWorld().getName();
-            this.to = to;
-        }
-
-        @Override
-        public @NotNull Class<? extends Activator> getType() {
-            return TeleportActivator.class;
-        }
-
-        @Override
-        protected @NotNull Map<String, Variable> prepareVariables() {
-            LocationVariable locationTo = new LocationVariable(to);
-            return Map.of(
-                    CANCEL_EVENT, Variable.value(false),
-                    LOCATION_TO, new ReferenceVariable(locationTo),
-                    "location_to", locationTo
-            );
-        }
     }
 }

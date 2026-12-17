@@ -23,10 +23,9 @@
 package fun.reactions.module.basic.activators;
 
 import fun.reactions.model.Logic;
-import fun.reactions.model.activators.ActivationContext;
 import fun.reactions.model.activators.Activator;
-import fun.reactions.model.environment.Variable;
-import fun.reactions.model.environment.variables.EntityVariable;
+import fun.reactions.model.activators.type.ActivatorType;
+import fun.reactions.model.environment.context.ContextSchema;
 import fun.reactions.util.Utils;
 import fun.reactions.util.item.VirtualItem;
 import fun.reactions.util.location.LocationUtils;
@@ -36,13 +35,28 @@ import org.bukkit.ChatColor;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.Map;
+public class MobDamageActivator extends Activator implements Activator.Matchable<EntityDamageByEntityEvent> {
+    public static final ActivatorType.Typed<MobDamageActivator, EntityDamageByEntityEvent> TYPE =
+            ActivatorType.builder(MobDamageActivator.class, "MOB_DAMAGE", MobDamageActivator::create)
+                    .schema(ContextSchema.<EntityDamageByEntityEvent>builder()
+                            .player(e -> EntityUtils.getDamagerEntity(e) instanceof Player p ? p : null)
+                            .cancellable()
+                            .doubleVar("damage", EntityDamageEvent::getDamage, EntityDamageEvent::setDamage)
+                            .doubleVar("final_damage", EntityDamageEvent::getFinalDamage)
+                            .var("moblocation", e -> LocationUtils.locationToString(e.getEntity().getLocation()))
+                            .var("mobdamager", e -> EntityUtils.getDamagerEntity(e) instanceof Player p ? p.getName() : "")
+                            .enumVar("mobtype", e -> e.getEntity().getType())
+                            .var("mobname", e -> EntityUtils.getEntityDisplayName(e.getEntity()))
+                            .enumVar("cause", EntityDamageEvent::getCause)
+                            .entity("entity", EntityDamageEvent::getEntity)
+                            .build())
+                    .build();
 
-public class MobDamageActivator extends Activator {
     private final String mobName;
     // TODO: EntityType
     private final String mobType;
@@ -80,12 +94,11 @@ public class MobDamageActivator extends Activator {
     }
 
     @Override
-    public boolean checkContext(@NotNull ActivationContext context) {
-        MobDamageContext me = (MobDamageContext) context;
+    public boolean matches(@NotNull EntityDamageByEntityEvent event) {
         if (mobType.isEmpty()) return false;
-        if (me.entity == null) return false;
-        if (!isActivatorMob(me.entity)) return false;
-        return item.isSimilar(me.getPlayer().getInventory().getItemInMainHand());
+        if (!(event.getEntity() instanceof LivingEntity living)) return false;
+        if (!(EntityUtils.getDamagerEntity(event) instanceof Player damager)) return false;
+        return isActivatorMob(living) && item.isSimilar(damager.getInventory().getItemInMainHand());
     }
 
     private boolean isActivatorMob(LivingEntity mob) {
@@ -111,43 +124,5 @@ public class MobDamageActivator extends Activator {
     @Override
     public boolean isValid() {
         return !Utils.isStringEmpty(mobType);
-    }
-
-    public static class MobDamageContext extends ActivationContext {
-        public static final String DAMAGE = "damage";
-
-        private final LivingEntity entity;
-        private final EntityDamageEvent.DamageCause cause;
-
-        private final double damage;
-        private final double finalDamage;
-
-        public MobDamageContext(LivingEntity entity, Player damager, EntityDamageEvent.DamageCause cause, double damage, double finalDamage) {
-            super(damager);
-            this.entity = entity;
-            this.cause = cause;
-            this.damage = damage;
-            this.finalDamage = finalDamage;
-        }
-
-        @Override
-        public @NotNull Class<? extends Activator> getType() {
-            return MobDamageActivator.class;
-        }
-
-        @Override
-        protected @NotNull Map<String, Variable> prepareVariables() {
-            return Map.of(
-                    CANCEL_EVENT, Variable.value(false),
-                    DAMAGE, Variable.value(damage),
-                    "final_damage", Variable.value(finalDamage),
-                    "moblocation", Variable.value(LocationUtils.locationToString(entity.getLocation())),
-                    "mobdamager", Variable.value(player == null ? "" : player.getName()),
-                    "mobtype", Variable.value(entity.getType()),
-                    "mobname", Variable.value(EntityUtils.getEntityDisplayName(entity)),
-                    "cause", Variable.value(cause),
-                    "entity", new EntityVariable(entity)
-            );
-        }
     }
 }

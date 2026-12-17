@@ -27,7 +27,7 @@ public final class RaWorldEdit {
     private static boolean connected = false;
     private static WorldEditPlugin worldedit = null;
 
-    private RaWorldEdit() {}
+    private RaWorldEdit() { }
 
     public static boolean isConnected() {
         return connected;

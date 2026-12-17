@@ -4,10 +4,10 @@ import fun.reactions.ReActions;
 import fun.reactions.cfg.RaConfiguration;
 import fun.reactions.cfg.Reloadable;
 import fun.reactions.model.Logic;
-import fun.reactions.model.activators.ActivationContext;
 import fun.reactions.model.activators.Activator;
 import fun.reactions.model.activators.ActivatorsManager;
 import fun.reactions.model.activators.type.ActivatorType;
+import fun.reactions.model.environment.context.ContextSchema;
 import fun.reactions.util.item.VirtualItem;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
@@ -39,8 +39,8 @@ public abstract class ItemPossessionActivatorBase extends Activator {
         return item != VirtualItem.ANY && item != VirtualItem.NOTHING;
     }
 
-    public abstract static class Type<A extends ItemPossessionActivatorBase, C extends ActivationContext>
-            implements ActivatorType, Reloadable {
+    public abstract static class Type<A extends ItemPossessionActivatorBase, C>
+            implements ActivatorType.Typed<A, C>, Reloadable {
         private final ReActions.Platform platform;
         private final Class<A> activatorClass;
         private final String name;
@@ -66,10 +66,6 @@ public abstract class ItemPossessionActivatorBase extends Activator {
 
         protected abstract @NotNull List<C> contexts(@NotNull Player player, @NotNull VirtualItem item);
 
-        protected boolean matches(@NotNull A activator, @NotNull C context) {
-            return true;
-        }
-
         @Override
         public @NotNull String getName() {
             return name;
@@ -78,11 +74,6 @@ public abstract class ItemPossessionActivatorBase extends Activator {
         @Override
         public @NotNull Class<A> getActivatorClass() {
             return activatorClass;
-        }
-
-        @Override
-        public boolean isNeedBlock() {
-            return false;
         }
 
         @Override
@@ -145,12 +136,13 @@ public abstract class ItemPossessionActivatorBase extends Activator {
             List<A> group = activators.get(item);
             if (group == null) return;
             List<A> snapshot = List.copyOf(group);
+            ContextSchema<C> schema = getContextSchema();
             for (C context : contexts) {
                 List<A> matched = new ArrayList<>(snapshot.size());
                 for (A activator : snapshot) {
                     if (matches(activator, context)) matched.add(activator);
                 }
-                ActivatorsManager.executeLogic(context, matched);
+                ActivatorsManager.executeLogic(schema, context, matched);
             }
         }
 

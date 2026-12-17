@@ -23,8 +23,6 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 
-import static fun.reactions.model.activators.type.ActivatorType.of;
-
 public class BasicModule implements
         Module.WithActivatorTypes, Module.WithActions, Module.WithFlags,
         Module.WithPlaceholders, Module.WithSelectors, Module.WithItemAspects {
@@ -69,43 +67,43 @@ public class BasicModule implements
     @Override
     public @NotNull Collection<ActivatorType> getActivatorTypes() {
         return Arrays.asList(
-                of(FunctionActivator.class, "FUNCTION", FunctionActivator::create),
-                of(ButtonActivator.class, "BUTTON", ButtonActivator::create, true),
-                of(PlateActivator.class, "PLATE", PlateActivator::create, true),
-                of(TeleportActivator.class, "TELEPORT", TeleportActivator::create),
-                of(CommandActivator.class, "COMMAND", CommandActivator::create),
+                FunctionActivator.TYPE,
+                ButtonActivator.TYPE,
+                PlateActivator.TYPE,
+                TeleportActivator.TYPE,
+                CommandActivator.TYPE,
                 new MessageActivator.Type(),
-                of(PvpKillActivator.class, "PVP_KILL", PvpKillActivator::create),
-                of(DeathActivator.class, "DEATH", DeathActivator::create),
-                of(RespawnActivator.class, "RESPAWN", RespawnActivator::create),
-                of(LeverActivator.class, "LEVER", LeverActivator::create, true),
-                of(DoorActivator.class, "DOOR", DoorActivator::create, true),
-                of(JoinActivator.class, "JOIN", JoinActivator::create),
-                of(QuitActivator.class, "QUIT", QuitActivator::create),
-                of(MobClickActivator.class, "MOB_CLICK", MobClickActivator::create),
-                of(MobKillActivator.class, "MOB_KILL", MobKillActivator::create),
-                of(MobDamageActivator.class, "MOB_DAMAGE", MobDamageActivator::create),
-                of(ItemClickActivator.class, "ITEM_CLICK", ItemClickActivator::create),
-                of(ConsumeActivator.class, "CONSUME", ConsumeActivator::create),
+                PvpKillActivator.TYPE,
+                DeathActivator.TYPE,
+                RespawnActivator.TYPE,
+                LeverActivator.TYPE,
+                DoorActivator.TYPE,
+                JoinActivator.TYPE,
+                QuitActivator.TYPE,
+                MobClickActivator.TYPE,
+                MobKillActivator.TYPE,
+                MobDamageActivator.TYPE,
+                ItemClickActivator.TYPE,
+                ConsumeActivator.TYPE,
                 new ItemHoldActivator.Type(platform),
-                of(ItemHeldActivator.class, "ITEM_HELD", ItemHeldActivator::create),
+                ItemHeldActivator.TYPE,
                 new ItemWearActivator.Type(platform),
                 new SignActivator.Type(),
-                of(BlockClickActivator.class, "BLOCK_CLICK", BlockClickActivator::create, true),
-                of(InventoryClickActivator.class, "INVENTORY_CLICK", InventoryClickActivator::create),
-                of(DropActivator.class, "DROP", DropActivator::create),
-                of(PickupItemActivator.class, "PICKUP_ITEM", PickupItemActivator::create),
-                of(FlightActivator.class, "FLIGHT", FlightActivator::create),
-                of(EntityClickActivator.class, "ENTITY_CLICK", EntityClickActivator::create),
-                of(BlockBreakActivator.class, "BLOCK_BREAK", BlockBreakActivator::create, true),
-                of(SneakActivator.class, "SNEAK", SneakActivator::create),
-                of(DamageActivator.class, "DAMAGE", DamageActivator::create),
-                of(DamageByMobActivator.class, "DAMAGE_BY_MOB", DamageByMobActivator::create),
-                of(DamageByBlockActivator.class, "DAMAGE_BY_BLOCK", DamageByBlockActivator::create),
-                of(VariableActivator.class, "VARIABLE", VariableActivator::create),
-                of(GameModeActivator.class, "GAMEMODE", GameModeActivator::create),
-                of(CuboidActivator.class, "CUBOID", CuboidActivator::create),
-                of(WeatherChangeActivator.class, "WEATHER_CHANGE", WeatherChangeActivator::create)
+                BlockClickActivator.TYPE,
+                InventoryClickActivator.TYPE,
+                DropActivator.TYPE,
+                PickupItemActivator.TYPE,
+                FlightActivator.TYPE,
+                EntityClickActivator.TYPE,
+                BlockBreakActivator.TYPE,
+                SneakActivator.TYPE,
+                DamageActivator.TYPE,
+                DamageByMobActivator.TYPE,
+                DamageByBlockActivator.TYPE,
+                VariableActivator.TYPE,
+                GameModeActivator.TYPE,
+                CuboidActivator.TYPE,
+                WeatherChangeActivator.TYPE
         );
     }
 

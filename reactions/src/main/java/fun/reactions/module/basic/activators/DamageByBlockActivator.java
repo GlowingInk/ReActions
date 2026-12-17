@@ -1,11 +1,10 @@
 package fun.reactions.module.basic.activators;
 
 import fun.reactions.model.Logic;
-import fun.reactions.model.activators.ActivationContext;
 import fun.reactions.model.activators.Activator;
 import fun.reactions.model.activators.Locatable;
-import fun.reactions.model.environment.Variable;
-import fun.reactions.model.environment.variables.BlockVariable;
+import fun.reactions.model.activators.type.ActivatorType;
+import fun.reactions.model.environment.context.ContextSchema;
 import fun.reactions.util.Utils;
 import fun.reactions.util.block.VirtualBlockData;
 import fun.reactions.util.location.LocationUtils;
@@ -14,18 +13,23 @@ import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.configuration.ConfigurationSection;
-import org.bukkit.entity.Player;
+import org.bukkit.event.entity.EntityDamageByBlockEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.Map;
 
 /**
  * @author MaxDikiy
  * @since 23/07/2017
  */
 // TODO: Assemble to one activator
-public class DamageByBlockActivator extends Activator implements Locatable {
+public class DamageByBlockActivator extends Activator implements Locatable, Activator.Matchable<EntityDamageByBlockEvent> {
+    public static final ActivatorType.Typed<DamageByBlockActivator, EntityDamageByBlockEvent> TYPE =
+            ActivatorType.builder(DamageByBlockActivator.class, "DAMAGE_BY_BLOCK", DamageByBlockActivator::create)
+                    .schema(ContextSchema.<EntityDamageByBlockEvent>builder()
+                            .include(DamageActivator.TYPE.getContextSchema())
+                            .flatBlock(EntityDamageByBlockEvent::getDamager)
+                            .build())
+                    .build();
 
     private final VirtualBlockData blockData;
     private final String blockLocation;
@@ -46,12 +50,10 @@ public class DamageByBlockActivator extends Activator implements Locatable {
     }
 
     @Override
-    public boolean checkContext(@NotNull ActivationContext context) {
-        Context db = (Context) context;
-        Block damagerBlock = db.blockDamager;
+    public boolean matches(@NotNull EntityDamageByBlockEvent event) {
+        Block damagerBlock = event.getDamager();
         if (damagerBlock == null) return false;
-        if (!isActivatorBlock(damagerBlock)) return false;
-        return damageCauseCheck(db.cause);
+        return isActivatorBlock(damagerBlock) && damageCauseCheck(event.getCause());
     }
 
     private boolean checkLocations(Block block) {
@@ -89,31 +91,5 @@ public class DamageByBlockActivator extends Activator implements Locatable {
         cfg.set("block", blockData == null ? null : blockData.asString());
         cfg.set("location", Utils.isStringEmpty(blockLocation) ? null : this.blockLocation);
         cfg.set("cause", this.damageCause);
-    }
-
-    /**
-     * @author MaxDikiy
-     * @since 23/07/2017
-     */
-    public static class Context extends DamageActivator.Context {
-
-        private final Block blockDamager;
-
-        public Context(Player player, Block blockDamager, EntityDamageEvent.DamageCause cause, double damage, double finalDamage) {
-            super(player, cause, "BLOCK", damage, finalDamage);
-            this.blockDamager = blockDamager;
-        }
-
-        @Override
-        public @NotNull Class<? extends Activator> getType() {
-            return DamageByBlockActivator.class;
-        }
-
-        @Override
-        protected @NotNull Map<String, Variable> prepareVariables() {
-            Map<String, Variable> vars = super.prepareVariables();
-            vars.putAll(BlockVariable.flatVars(blockDamager));
-            return vars;
-        }
     }
 }

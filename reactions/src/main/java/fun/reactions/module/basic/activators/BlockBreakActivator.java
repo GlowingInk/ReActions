@@ -1,30 +1,33 @@
 package fun.reactions.module.basic.activators;
 
 import fun.reactions.model.Logic;
-import fun.reactions.model.activators.ActivationContext;
 import fun.reactions.model.activators.Activator;
 import fun.reactions.model.activators.Locatable;
-import fun.reactions.model.environment.Variable;
-import fun.reactions.model.environment.variables.BlockVariable;
+import fun.reactions.model.activators.type.ActivatorType;
+import fun.reactions.model.environment.context.ContextSchema;
 import fun.reactions.util.block.VirtualBlockData;
 import fun.reactions.util.location.position.ImplicitPosition;
 import fun.reactions.util.parameter.Parameters;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.configuration.ConfigurationSection;
-import org.bukkit.entity.Player;
+import org.bukkit.event.block.BlockBreakEvent;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.HashMap;
-import java.util.Map;
-
-import static fun.reactions.model.environment.Variable.value;
 
 /**
  * @author MaxDikiy
  * @since 14/05/2017
  */
-public class BlockBreakActivator extends Activator implements Locatable {
+public class BlockBreakActivator extends Activator implements Locatable, Activator.Matchable<BlockBreakEvent> {
+    public static final ActivatorType.Typed<BlockBreakActivator, BlockBreakEvent> TYPE =
+            ActivatorType.builder(BlockBreakActivator.class, "BLOCK_BREAK", BlockBreakActivator::create)
+                    .schema(ContextSchema.<BlockBreakEvent>builder()
+                            .player(BlockBreakEvent::getPlayer)
+                            .cancellable()
+                            .boolVar("is_drop", BlockBreakEvent::isDropItems, BlockBreakEvent::setDropItems)
+                            .flatBlock(BlockBreakEvent::getBlock)
+                            .build())
+                    .build();
 
     private final VirtualBlockData blockData;
     private final ImplicitPosition pos;
@@ -49,11 +52,8 @@ public class BlockBreakActivator extends Activator implements Locatable {
     }
 
     @Override
-    public boolean checkContext(@NotNull ActivationContext context) {
-        Context bbe = (Context) context;
-        Block brokenBlock = bbe.block;
-        if (brokenBlock == null) return false;
-        return isActivatorBlock(brokenBlock);
+    public boolean matches(@NotNull BlockBreakEvent event) {
+        return isActivatorBlock(event.getBlock());
     }
 
     private boolean isActivatorBlock(Block block) {
@@ -70,35 +70,5 @@ public class BlockBreakActivator extends Activator implements Locatable {
     public void saveOptions(@NotNull ConfigurationSection cfg) {
         cfg.set("block", blockData == null ? null : blockData.asString());
         pos.intoConfiguration(cfg);
-    }
-
-    /**
-     * @author MaxDikiy
-     * @since 14/05/2017
-     */
-    public static class Context extends ActivationContext {
-        public static final String DO_DROP = "is_drop";
-
-        private final Block block;
-        private final boolean dropItems;
-
-        public Context(Player p, Block block, boolean dropItems) {
-            super(p);
-            this.block = block;
-            this.dropItems = dropItems;
-        }
-
-        @Override
-        public @NotNull Class<? extends Activator> getType() {
-            return BlockBreakActivator.class;
-        }
-
-        @Override
-        protected @NotNull Map<String, Variable> prepareVariables() {
-            Map<String, Variable> vars = new HashMap<>(BlockVariable.flatVars(block));
-            vars.put(CANCEL_EVENT, value(false));
-            vars.put(DO_DROP, value(dropItems));
-            return vars;
-        }
     }
 }

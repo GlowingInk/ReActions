@@ -23,9 +23,11 @@
 package fun.reactions.module.basic.activators;
 
 import fun.reactions.model.Logic;
-import fun.reactions.model.activators.ActivationContext;
 import fun.reactions.model.activators.Activator;
+import fun.reactions.model.activators.type.ActivatorType;
 import fun.reactions.model.environment.Variable;
+import fun.reactions.model.environment.context.ContextSchema;
+import fun.reactions.model.environment.context.DynamicContextVars;
 import fun.reactions.util.Utils;
 import fun.reactions.util.naming.Aliased;
 import fun.reactions.util.parameter.Parameters;
@@ -34,12 +36,61 @@ import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
 import java.util.regex.Pattern;
 
 @Aliased.Names("CMD")
-public class CommandActivator extends Activator {
+public class CommandActivator extends Activator implements Activator.Matchable<CommandActivator.Input> {
+    public static final ActivatorType.Typed<CommandActivator, Input> TYPE =
+            ActivatorType.builder(CommandActivator.class, "COMMAND", CommandActivator::create)
+                    .schema(ContextSchema.<Input>builder()
+                            .player(Input::player)
+                            .cancellable(Input::isCancelled, Input::setCancelled)
+                            .var("prefix", Input::prefix)
+                            .var("label", Input::label)
+                            .var("command", Input::command)
+                            .var("args", Input::joinedArgs)
+                            .intVar("argscount", i -> i.args().size())
+                            .var("arg0", Input::rawLabel)
+                            .var("args0", Input::joinedArgs)
+                            .dynamic(new DynamicContextVars<>() {
+                                @Override
+                                public boolean has(@NotNull Input input, @NotNull String path) {
+                                    return resolve(input, path) != null;
+                                }
+
+                                @Override
+                                public @Nullable String resolve(@NotNull Input input, @NotNull String path) {
+                                    String key = path.toLowerCase(Locale.ROOT);
+                                    if (key.startsWith("args")) {
+                                        int index = DynamicContextVars.parsePositiveIndex(key, 4) - 1;
+                                        if (index < 0) return null;
+                                        List<String> args = input.args();
+                                        return index < args.size() ? String.join(" ", args.subList(index, args.size())) : null;
+                                    }
+                                    if (key.startsWith("arg")) {
+                                        int index = DynamicContextVars.parsePositiveIndex(key, 3) - 1;
+                                        if (index < 0) return null;
+                                        List<String> args = input.args();
+                                        return index < args.size() ? args.get(index) : null;
+                                    }
+                                    return null;
+                                }
+
+                                @Override
+                                public void materialize(@NotNull Input input, @NotNull Map<String, Variable> out) {
+                                    List<String> args = input.args();
+                                    for (int i = 0; i < args.size(); i++) {
+                                        int j = i + 1;
+                                        out.put("arg" + j, Variable.value(args.get(i)));
+                                        out.put("args" + j, Variable.value(String.join(" ", args.subList(i, args.size()))));
+                                    }
+                                }
+                            })
+                            .build())
+                    .build();
     // Full command
     private final String command;
     // Check just command?
@@ -89,26 +140,25 @@ public class CommandActivator extends Activator {
     }
 
     @Override
-    public boolean checkContext(@NotNull ActivationContext context) {
-        Context cs = (Context) context;
-        if (!consoleAllowed && cs.sender instanceof ConsoleCommandSender) return false;
+    public boolean matches(@NotNull Input input) {
+        if (!consoleAllowed && input.sender() instanceof ConsoleCommandSender) return false;
         if (checkExact) {
             if (useRegex) {
-                return pattern.matcher(cs.command).matches();
-            } else
-                return starts ?
-                        cs.command.toLowerCase(Locale.ROOT).startsWith(command) :
-                        command.equalsIgnoreCase(cs.command);
-        } else {
-            if (args.size() != cs.args.size() + 1) return false;
-            if (!args.getFirst().equalsIgnoreCase(cs.label)) return false;
-            for (int i = 1; i <= cs.args.size(); i++) {
-                String arg = args.get(i);
-                if (arg.equals("*")) continue;
-                if (!arg.equalsIgnoreCase(cs.args.get(i - 1))) return false;
+                return pattern.matcher(input.command()).matches();
             }
-            return true;
+            return starts
+                    ? input.command().toLowerCase(Locale.ROOT).startsWith(command)
+                    : command.equalsIgnoreCase(input.command());
         }
+        List<String> inputArgs = input.args();
+        if (args.size() != inputArgs.size() + 1) return false;
+        if (!args.getFirst().equalsIgnoreCase(input.rawLabel())) return false;
+        for (int i = 1; i <= inputArgs.size(); i++) {
+            String arg = args.get(i);
+            if (arg.equals("*")) continue;
+            if (!arg.equalsIgnoreCase(inputArgs.get(i - 1))) return false;
+        }
+        return true;
     }
 
     @Override
@@ -123,66 +173,86 @@ public class CommandActivator extends Activator {
         return !Utils.isStringEmpty(command);
     }
 
-    public static class Context extends ActivationContext {
+    public static final class Input {
+        private final @Nullable Player player;
+        private final @NotNull CommandSender sender;
+        private final @NotNull String command;
+        private boolean cancelled;
+        private @Nullable String label;
+        private @Nullable String prefix;
+        private @Nullable String bareLabel;
+        private @Nullable List<String> args;
 
-        private final String label, command;
-        private final List<String> args;
-        private final CommandSender sender;
-
-        public Context(Player p, CommandSender sender, String command) {
-            super(p);
+        public Input(@Nullable Player player, @NotNull CommandSender sender, @NotNull String command) {
+            this.player = player;
             this.sender = sender;
             this.command = command;
-            String[] split = command.split("\\s+");
-            this.label = split[0];
-            this.args = Arrays.asList(Arrays.copyOfRange(split, 1, split.length));
         }
 
-        @Override
-        public @NotNull Class<? extends Activator> getType() {
-            return CommandActivator.class;
+        public @Nullable Player player() {
+            return player;
         }
 
-        @Override
-        protected @NotNull Map<String, Variable> prepareVariables() {
-            Map<String, Variable> vars = new HashMap<>();
-            vars.put(CANCEL_EVENT, Variable.value(false));
-            String[] start = label.split(":", 2);
-            if (start.length == 1) {
-                vars.put("prefix", Variable.value(start[0]));
-                vars.put("label", Variable.value(start[0]));
-            } else {
-                vars.put("prefix", Variable.value(start[0]));
-                vars.put("label", Variable.value(start[1]));
-            }
-            vars.put("args", Variable.lazy(() -> String.join(" ", args)));
-            vars.put("args0", Variable.lazy(() -> String.join(" ", args)));
-            vars.put("command", Variable.value(command));
-            vars.put("argscount", Variable.value(args.size()));
-            vars.put("arg0", Variable.value(label));
-            for (int i = 0; i < args.size(); i++) {
-                int j = i + 1;
-                vars.put("arg" + j, Variable.value(args.get(i)));
-                int index = i;
-                vars.put("args" + j, Variable.lazy(() -> String.join(" ", args.subList(index, args.size()))));
-            }
-            return vars;
-        }
-
-        public String getLabel() {
-            return label;
-        }
-
-        public String getCommand() {
-            return command;
-        }
-
-        public CommandSender getSender() {
+        public @NotNull CommandSender sender() {
             return sender;
         }
 
-        public List<String> getArgs() {
+        public @NotNull String command() {
+            return command;
+        }
+
+        public boolean isCancelled() {
+            return cancelled;
+        }
+
+        public void setCancelled(boolean cancelled) {
+            this.cancelled = cancelled;
+        }
+
+        public @NotNull String rawLabel() {
+            ensureParsed();
+            return label;
+        }
+
+        public @NotNull String prefix() {
+            ensureLabelSplit();
+            return prefix;
+        }
+
+        public @NotNull String label() {
+            ensureLabelSplit();
+            return bareLabel;
+        }
+
+        public @NotNull List<String> args() {
+            ensureParsed();
             return args;
+        }
+
+        public @NotNull String joinedArgs() {
+            return String.join(" ", args());
+        }
+
+        private void ensureParsed() {
+            if (args != null) return;
+            String[] split = command.split("\\s+");
+            label = split[0];
+            args = split.length <= 1
+                    ? List.of()
+                    : Arrays.asList(Arrays.copyOfRange(split, 1, split.length));
+        }
+
+        private void ensureLabelSplit() {
+            if (prefix != null) return;
+            ensureParsed();
+            int colon = label.indexOf(':');
+            if (colon == -1) {
+                prefix = label;
+                bareLabel = label;
+            } else {
+                prefix = label.substring(0, colon);
+                bareLabel = label.substring(colon + 1);
+            }
         }
     }
 }

@@ -1,22 +1,29 @@
 package fun.reactions.module.basic.activators;
 
 import fun.reactions.model.Logic;
-import fun.reactions.model.activators.ActivationContext;
 import fun.reactions.model.activators.Activator;
-import fun.reactions.model.environment.Variable;
+import fun.reactions.model.activators.type.ActivatorType;
+import fun.reactions.model.environment.context.ContextSchema;
 import fun.reactions.util.parameter.Parameters;
 import ink.glowing.utils.bool.TriState;
 import org.bukkit.configuration.ConfigurationSection;
-import org.bukkit.entity.Player;
+import org.bukkit.event.player.PlayerEvent;
+import org.bukkit.event.player.PlayerToggleSneakEvent;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.Map;
 
 /**
  * @author MaxDikiy
  * @since 16/05/2017
  */
-public class SneakActivator extends Activator {
+public class SneakActivator extends Activator implements Activator.Matchable<PlayerToggleSneakEvent> {
+    public static final ActivatorType.Typed<SneakActivator, PlayerToggleSneakEvent> TYPE =
+            ActivatorType.builder(SneakActivator.class, "SNEAK", SneakActivator::create)
+                    .schema(ContextSchema.<PlayerToggleSneakEvent>builder()
+                            .player(PlayerEvent::getPlayer)
+                            .boolVar("sneak", PlayerToggleSneakEvent::isSneaking)
+                            .build())
+                    .build();
+
     private final TriState sneak;
 
     private SneakActivator(Logic base, TriState sneak) {
@@ -29,36 +36,12 @@ public class SneakActivator extends Activator {
     }
 
     @Override
-    public boolean checkContext(@NotNull ActivationContext context) {
-        Context se = (Context) context;
-        return sneak.isValidFor(se.sneaking);
+    public boolean matches(@NotNull PlayerToggleSneakEvent event) {
+        return sneak.isValidFor(event.isSneaking());
     }
 
     @Override
     public void saveOptions(@NotNull ConfigurationSection cfg) {
         cfg.set("sneak", Parameters.TRI.name(sneak));
-    }
-
-    /**
-     * @author MaxDikiy
-     * @since 16/05/2017
-     */
-    public static class Context extends ActivationContext {
-        private final boolean sneaking;
-
-        public Context(Player player, boolean sneaking) {
-            super(player);
-            this.sneaking = sneaking;
-        }
-
-        @Override
-        public @NotNull Class<? extends Activator> getType() {
-            return SneakActivator.class;
-        }
-
-        @Override
-        protected @NotNull Map<String, Variable> prepareVariables() {
-            return Map.of("sneak", Variable.value(sneaking));
-        }
     }
 }

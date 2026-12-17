@@ -49,7 +49,7 @@ public final class TimeUtils { // TODO Generalize formatTime/formatIngameTime
 
     public static final long MS_PER_TICK = MS_PER_SECOND / 20L;
 
-    private TimeUtils() {}
+    private TimeUtils() { }
 
     public static long addOffset(long offsetMs) {
         return System.currentTimeMillis() + offsetMs;
