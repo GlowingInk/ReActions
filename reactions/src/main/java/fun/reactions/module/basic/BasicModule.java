@@ -176,6 +176,10 @@ public class BasicModule implements
                 new GlideAction(),
                 new WalkSpeedAction(),
                 new FlySpeedAction(),
+                new AttributeActions(AttributeActions.Type.SET),
+                new AttributeActions(AttributeActions.Type.ADD),
+                new AttributeActions(AttributeActions.Type.MODIFIER_ADD),
+                new AttributeActions(AttributeActions.Type.MODIFIER_REMOVE),
                 new JsConditionalAction(),
                 new ClearRadiusAction()
         );
@@ -230,6 +234,8 @@ public class BasicModule implements
                 new SqlFlags(platform.getSql(), SqlFlags.Type.RESULT),
                 new FlySpeedFlag(),
                 new WalkSpeedFlag(),
+                new AttributeFlags(AttributeFlags.Type.VALUE),
+                new AttributeFlags(AttributeFlags.Type.MODIFIER),
                 new CheckOnlineFlag(),
                 new RegexFlag(),
                 new HeldSlotFlag(),
@@ -242,6 +248,7 @@ public class BasicModule implements
     public @NotNull Collection<Placeholder> getPlaceholders() {
         return Arrays.asList(
                 new PlayerPlaceholders(),
+                new AttributePlaceholders(),
                 new PlayerInvPlaceholder(),
                 new RandomPlaceholder(),
                 new TimePlaceholders(),
@@ -274,6 +281,7 @@ public class BasicModule implements
                 new LoreAspect(false),
                 new DurabilityAspect(),
                 new EnchantmentsAspect(),
+                new AttributesAspect(),
                 new ModelAspect(),
                 new ColorAspect(),
                 new BannerAspect(),
