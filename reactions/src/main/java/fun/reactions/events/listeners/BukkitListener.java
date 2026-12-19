@@ -106,10 +106,10 @@ public class BukkitListener implements Listener {
             if (!result.message().equals(event.getMessage())) event.setMessage(result.message());
             // TODO: setFormat
         } catch (IllegalStateException ignore) {
-            platform.warnOnce(
-                    "async_chat",
-                    "Chat is in async thread. Because of that you should use " +
-                    "additional EXEC activator in some cases, like teleportation, setting blocks etc."
+            platform.logger().error(
+                    "Failed to run something from the MESSAGE activator type." +
+                    "Player chat is running in async thread. Because of that you should use " +
+                    "additional FUNCTION activator in some cases, like teleportation, setting blocks etc."
             );
         }
     }
