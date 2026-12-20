@@ -2,6 +2,7 @@ package fun.reactions.module.basic.actions;
 
 import fun.reactions.model.activity.actions.Action;
 import fun.reactions.model.environment.Environment;
+import fun.reactions.util.Utils;
 import fun.reactions.util.mob.AttributeUtils;
 import fun.reactions.util.num.NumberUtils;
 import fun.reactions.util.parameter.Parameters;
@@ -66,7 +67,7 @@ public record AttributeActions(@NotNull Type actionType) implements Action {
         String keyParam = params.findKey(null, "key", "id");
         if (keyParam == null) return false;
 
-        NamespacedKey key = AttributeUtils.parseModifierKey(params.getString(keyParam));
+        NamespacedKey key = Utils.parseReaNamespacedKey(params.getString(keyParam));
         OptionalDouble valueOpt = parseValue(params);
         if (key == null || valueOpt.isEmpty()) return false;
 
@@ -106,7 +107,7 @@ public record AttributeActions(@NotNull Type actionType) implements Action {
         }
         String keyParam = params.findKey(null, "key", "id");
         if (keyParam == null) return false;
-        NamespacedKey key = AttributeUtils.parseModifierKey(params.getString(keyParam));
+        NamespacedKey key = Utils.parseReaNamespacedKey(params.getString(keyParam));
         if (key == null) return false;
         AttributeModifier existing = instance.getModifier(key);
         if (existing == null) return false;

@@ -2,6 +2,7 @@ package fun.reactions.module.basic.aspects;
 
 import com.google.common.collect.LinkedHashMultimap;
 import com.google.common.collect.Multimap;
+import fun.reactions.util.Utils;
 import fun.reactions.util.item.MetaAspect;
 import fun.reactions.util.mob.AttributeUtils;
 import fun.reactions.util.naming.Aliased;
@@ -43,7 +44,7 @@ public class AttributesAspect implements MetaAspect {
             if (attrParam == null || keyParam == null || valueParam == null) continue;
 
             Attribute attribute = AttributeUtils.parseAttribute(params.getString(attrParam));
-            NamespacedKey key = AttributeUtils.parseModifierKey(params.getString(keyParam));
+            NamespacedKey key = Utils.parseReaNamespacedKey(params.getString(keyParam));
             OptionalDouble amountOpt = NumberUtils.parseDouble(params.getString(valueParam));
             if (attribute == null || key == null || amountOpt.isEmpty()) continue;
 

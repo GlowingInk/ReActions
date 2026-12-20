@@ -12,6 +12,8 @@ import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Cancellable;
 import org.bukkit.inventory.ItemStack;
@@ -21,6 +23,7 @@ import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 
 import java.util.Map;
+import java.util.UUID;
 
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -32,10 +35,16 @@ public class ContextSchemaTest {
         double damage = 5.0;
         Location to;
         final Block block;
+        final Entity entity;
 
         SampleContext(Location to, Block block) {
+            this(to, block, null);
+        }
+
+        SampleContext(Location to, Block block, Entity entity) {
             this.to = to;
             this.block = block;
+            this.entity = entity;
         }
 
         @Override
@@ -56,6 +65,7 @@ public class ContextSchemaTest {
             .location("loc_to", c -> c.to, (c, loc) -> c.to = loc)
             .alias("location_to", "loc_to")
             .block("block", c -> c.block)
+            .entity("entity", c -> c.entity)
             .dynamic(new DynamicContextVars<>() {
                 @Override
                 public boolean has(@NotNull SampleContext context, @NotNull String path) {
@@ -92,7 +102,13 @@ public class ContextSchemaTest {
         when(block.getZ()).thenReturn(3);
         when(block.getLocation()).thenReturn(new Location(world, 1, 2, 3));
         when(block.getBlockData()).thenReturn(data);
-        return new SampleContext(new Location(world, 10, 64, -5), block);
+        Entity entity = mock(Entity.class);
+        when(entity.getUniqueId()).thenReturn(UUID.fromString("00000000-0000-0000-0000-000000000001"));
+        when(entity.isInWorld()).thenReturn(true);
+        when(entity.getType()).thenReturn(EntityType.ZOMBIE);
+        when(entity.getWorld()).thenReturn(world);
+        when(entity.getLocation()).thenReturn(new Location(world, 4, 5, 6));
+        return new SampleContext(new Location(world, 10, 64, -5), block, entity);
     }
 
     @DataProvider
@@ -105,6 +121,9 @@ public class ContextSchemaTest {
                 {"location_to:z", "-5"},
                 {"block:location:world", "world"},
                 {"block:type", "STONE"},
+                {"entity:type", "ZOMBIE"},
+                {"entity:is_loaded", "true"},
+                {"entity:is_alive", "true"},
                 {"dyn1", "hello"},
                 {"missing", null}
         };
@@ -120,8 +139,11 @@ public class ContextSchemaTest {
     public Object[][] hasData() {
         return new Object[][] {
                 {"block:data", true},
+                {"entity:is_loaded", true},
+                {"entity:is_alive", true},
                 {"dyn1", true},
                 {"block:missing", false},
+                {"entity:missing", false},
                 {"missing", false}
         };
     }

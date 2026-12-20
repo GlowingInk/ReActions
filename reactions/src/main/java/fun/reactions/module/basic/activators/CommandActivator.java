@@ -178,10 +178,10 @@ public class CommandActivator extends Activator implements Activator.Matchable<C
         private final @NotNull CommandSender sender;
         private final @NotNull String command;
         private boolean cancelled;
-        private @Nullable String label;
-        private @Nullable String prefix;
-        private @Nullable String bareLabel;
-        private @Nullable List<String> args;
+        private String label;
+        private String prefix;
+        private String bareLabel;
+        private List<String> args;
 
         public Input(@Nullable Player player, @NotNull CommandSender sender, @NotNull String command) {
             this.player = player;
@@ -237,7 +237,7 @@ public class CommandActivator extends Activator implements Activator.Matchable<C
             if (args != null) return;
             String[] split = command.split("\\s+");
             label = split[0];
-            args = split.length <= 1
+            args = split.length == 1
                     ? List.of()
                     : Arrays.asList(Arrays.copyOfRange(split, 1, split.length));
         }

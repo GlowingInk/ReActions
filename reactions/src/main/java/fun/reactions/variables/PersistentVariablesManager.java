@@ -25,7 +25,6 @@ package fun.reactions.variables;
 import fun.reactions.ReActions;
 import fun.reactions.module.basic.activators.VariableActivator;
 import fun.reactions.util.Utils;
-import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -86,7 +85,7 @@ public final class PersistentVariablesManager {
         if (newValue.equalsIgnoreCase(prevValue)) return;
         Player player = null;
         if (!Utils.isStringEmpty(playerName)) {
-            player = Bukkit.getPlayerExact(playerName);
+            player = rea.getServer().getPlayerExact(playerName);
             if (player == null) return;
         }
         rea.getActivators().activate(VariableActivator.TYPE, new VariableActivator.Input(player, var, newValue, prevValue));

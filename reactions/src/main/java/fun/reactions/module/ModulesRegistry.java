@@ -198,6 +198,13 @@ public class ModulesRegistry {
         if (module instanceof Module.WithItemAspects withItemAspects) {
             register("item aspects", withItemAspects.getItemAspects(), platform.getItems()::registerAspect);
         }
+        if (module instanceof Module.WithLiveVariableTypes withVariableTypes) {
+            register(
+                    "live variable types",
+                    withVariableTypes.getLiveVariableTypes(),
+                    platform.getLiveVariableTypes()::registerType
+            );
+        }
         registerHooks(module);
         loadedModules.put(module.getName(), module);
         if (enabled) {

@@ -2,6 +2,7 @@ package fun.reactions.module.basic.flags;
 
 import fun.reactions.model.activity.flags.Flag;
 import fun.reactions.model.environment.Environment;
+import fun.reactions.util.Utils;
 import fun.reactions.util.mob.AttributeUtils;
 import fun.reactions.util.num.NumberUtils;
 import fun.reactions.util.parameter.Parameters;
@@ -50,7 +51,7 @@ public record AttributeFlags(@NotNull Type flagType) implements Flag {
     private static boolean checkModifier(AttributeInstance instance, Parameters params) {
         String keyParam = params.findKey(null, "key", "id");
         if (keyParam == null) return false;
-        NamespacedKey key = AttributeUtils.parseModifierKey(params.getString(keyParam));
+        NamespacedKey key = Utils.parseReaNamespacedKey(params.getString(keyParam));
         if (key == null) return false;
 
         AttributeModifier modifier = instance.getModifier(key);

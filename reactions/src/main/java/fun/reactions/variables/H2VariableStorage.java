@@ -15,6 +15,8 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 final class H2VariableStorage {
+    private static final int MAX_FLUSH_ATTEMPTS = 2;
+
     private final ReActions.Platform rea;
     private final HikariDataSource dataSource;
     private final Queue<PendingWrite> pending = new ConcurrentLinkedQueue<>();
@@ -45,13 +47,15 @@ final class H2VariableStorage {
             statement.execute(
                     """
                     CREATE TABLE IF NOT EXISTS variables (
-                        owner VARCHAR(255) NOT NULL,
-                        var VARCHAR(255) NOT NULL,
+                        owner VARCHAR NOT NULL,
+                        var VARCHAR NOT NULL,
                         val CLOB NOT NULL,
                         PRIMARY KEY (owner, var)
                     )
                     """
             );
+            statement.execute("ALTER TABLE variables ALTER COLUMN owner SET DATA TYPE VARCHAR");
+            statement.execute("ALTER TABLE variables ALTER COLUMN var SET DATA TYPE VARCHAR");
         } catch (SQLException ex) {
             rea.logger().error("Failed to initialize the H2 variables table", ex);
         }
@@ -125,45 +129,73 @@ final class H2VariableStorage {
     private void scheduleDrain() {
         if (!draining.compareAndSet(false, true)) return;
         rea.getServer().getAsyncScheduler().runNow(rea.getPlugin(), task -> {
+            boolean completed;
             try {
-                flush();
+                completed = flush();
             } finally {
                 draining.set(false);
             }
-            if (!pending.isEmpty() && !closed) scheduleDrain();
+            if (completed && !pending.isEmpty() && !closed) scheduleDrain();
         });
     }
 
-    private synchronized void flush() {
-        if (pending.isEmpty()) return;
-        try (
-                Connection connection = dataSource.getConnection();
-                PreparedStatement merge = connection.prepareStatement(
-                        "MERGE INTO variables (owner, var, val) KEY (owner, var) VALUES (?, ?, ?)"
-                );
-                PreparedStatement delete = connection.prepareStatement(
-                        "DELETE FROM variables WHERE owner = ? AND var = ?"
-                )
-        ) {
-            PendingWrite write;
-            while ((write = pending.poll()) != null) {
-                try {
-                    if (write.value() == null) {
-                        delete.setString(1, write.owner());
-                        delete.setString(2, write.var());
-                        delete.executeUpdate();
-                    } else {
-                        merge.setString(1, write.owner());
-                        merge.setString(2, write.var());
-                        merge.setString(3, write.value());
-                        merge.executeUpdate();
+    private synchronized boolean flush() {
+        if (pending.isEmpty()) return true;
+        for (int attempt = 1; attempt <= MAX_FLUSH_ATTEMPTS; attempt++) {
+            boolean retry = false;
+            try (
+                    Connection connection = dataSource.getConnection();
+                    PreparedStatement merge = connection.prepareStatement(
+                            "MERGE INTO variables (owner, var, val) KEY (owner, var) VALUES (?, ?, ?)"
+                    );
+                    PreparedStatement delete = connection.prepareStatement(
+                            "DELETE FROM variables WHERE owner = ? AND var = ?"
+                    )
+            ) {
+                PendingWrite write;
+                while ((write = pending.peek()) != null) {
+                    try {
+                        if (write.value() == null) {
+                            delete.setString(1, write.owner());
+                            delete.setString(2, write.var());
+                            delete.executeUpdate();
+                        } else {
+                            merge.setString(1, write.owner());
+                            merge.setString(2, write.var());
+                            merge.setString(3, write.value());
+                            merge.executeUpdate();
+                        }
+                        pending.poll();
+                    } catch (SQLException ex) {
+                        if (isConnectionFailure(ex, connection)) {
+                            rea.logger().error("Connection error while writing variable {}.{} to H2", write.owner(), write.var(), ex);
+                            retry = true;
+                            break;
+                        }
+                        pending.poll();
+                        rea.logger().error("Failed to write variable {}.{} to H2", write.owner(), write.var(), ex);
                     }
-                } catch (SQLException ex) {
-                    rea.logger().error("Failed to write variable {}.{} to H2", write.owner(), write.var(), ex);
                 }
+                if (!retry) return true;
+            } catch (SQLException ex) {
+                rea.logger().error("Failed to open H2 connection for variable writes", ex);
             }
-        } catch (SQLException ex) {
-            rea.logger().error("Failed to open H2 connection for variable writes", ex);
+        }
+        rea.logger().error(
+                "Stopped retrying H2 variable writes after {} attempts; {} write(s) remain queued until the next flush",
+                MAX_FLUSH_ATTEMPTS,
+                pending.size()
+        );
+        return false;
+    }
+
+    private static boolean isConnectionFailure(@NotNull SQLException ex, @NotNull Connection connection) {
+        String state = ex.getSQLState();
+        if (state != null && state.startsWith("08")) return true;
+        try {
+            return connection.isClosed();
+        } catch (SQLException ignored) {
+            return true;
         }
     }
 

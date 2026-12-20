@@ -5,6 +5,7 @@ import fun.reactions.areas.AreaProvider;
 import fun.reactions.model.activators.type.ActivatorType;
 import fun.reactions.model.activity.actions.Action;
 import fun.reactions.model.activity.flags.Flag;
+import fun.reactions.model.environment.variables.LiveVariable;
 import fun.reactions.placeholders.Placeholder;
 import fun.reactions.selectors.Selector;
 import fun.reactions.util.item.MetaAspect;
@@ -63,5 +64,9 @@ public interface Module extends Named {
 
     interface WithItemAspects extends Module {
         @NotNull Collection<@NotNull MetaAspect> getItemAspects();
+    }
+
+    interface WithLiveVariableTypes extends Module {
+        @NotNull Collection<LiveVariable.@NotNull Type> getLiveVariableTypes();
     }
 }

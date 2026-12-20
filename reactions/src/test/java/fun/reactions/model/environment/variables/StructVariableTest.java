@@ -26,14 +26,14 @@ public class StructVariableTest {
     }
 
     @Test
-    public void fromRawNestsArbitrarilyDeepAndLeavesCollapseTest() {
+    public void fromRawNestedTest() {
         Variable var = StructVariable.fromRaw("here x:1 y:2 z:{deep w:1}");
         assertEquals(var.resolve("z"), "deep");
         assertEquals(var.resolve("z:w"), "1");
         assertEquals(var.resolve("z:missing"), "");
 
         Variable leaf = StructVariable.fromRaw("STONE");
-        assertTrue(leaf.children().isEmpty()); // no keys at all - collapses to a plain leaf
+        assertTrue(leaf.children().isEmpty());
         assertEquals(leaf.get(), "STONE");
     }
 
@@ -48,18 +48,18 @@ public class StructVariableTest {
         assertEquals(var.resolve("location:world"), "world");
 
         Variable withoutChildren = StructVariable.fromParameters(Parameters.fromString("value:STONE"));
-        assertTrue(withoutChildren.children().isEmpty()); // no "children" block - collapses to a plain leaf
+        assertTrue(withoutChildren.children().isEmpty());
         assertEquals(withoutChildren.get(), "STONE");
     }
 
     @Test
-    public void ofFlatTreatsEveryKeyAsALiteralLeafTest() {
+    public void ofFlatTest() {
         Parameters params = Parameters.fromString("name:Foo enchant:{sharpness:5}");
         Variable var = StructVariable.ofFlat("DIAMOND_SWORD", params);
 
         assertEquals(var.get(), "DIAMOND_SWORD");
         assertEquals(var.resolve("name"), "Foo");
-        assertEquals(var.resolve("enchant"), "sharpness:5"); // literal value, not reinterpreted as nested structure
+        assertEquals(var.resolve("enchant"), "sharpness:5");
         assertTrue(var.child("enchant").children().isEmpty());
     }
 }

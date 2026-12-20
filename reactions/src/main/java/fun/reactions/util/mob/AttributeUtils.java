@@ -2,7 +2,6 @@ package fun.reactions.util.mob;
 
 import fun.reactions.util.RegistryUtils;
 import io.papermc.paper.registry.RegistryKey;
-import org.bukkit.NamespacedKey;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.attribute.AttributeModifier;
@@ -15,8 +14,6 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Locale;
 
 public final class AttributeUtils {
-    private static final String DEFAULT_NAMESPACE = "reactions";
-
     private AttributeUtils() { }
 
     public static @Nullable Attribute parseAttribute(@NotNull String name) {
@@ -27,18 +24,6 @@ public final class AttributeUtils {
     public static @Nullable AttributeInstance getInstance(@NotNull Player player, @NotNull String name) {
         Attribute attribute = parseAttribute(name);
         return attribute == null ? null : player.getAttribute(attribute);
-    }
-
-    /**
-     * Parses a modifier key. Keys without a namespace default to {@code reactions:<key>}.
-     */
-    public static @Nullable NamespacedKey parseModifierKey(@NotNull String keyStr) {
-        if (keyStr.isEmpty()) return null;
-        String lower = keyStr.toLowerCase(Locale.ROOT);
-        if (lower.indexOf(':') != -1) {
-            return NamespacedKey.fromString(lower);
-        }
-        return NamespacedKey.fromString(DEFAULT_NAMESPACE + ":" + lower);
     }
 
     public static @Nullable AttributeModifier.Operation parseOperation(@NotNull String name) {
@@ -75,8 +60,8 @@ public final class AttributeUtils {
 
     public static boolean compare(double actual, @NotNull String op, double target) {
         return switch (op.toLowerCase(Locale.ROOT)) {
-            case "=", "==", "eq" -> Double.compare(actual, target) == 0;
-            case "!=", "<>", "ne" -> Double.compare(actual, target) != 0;
+            case "=", "==", "eq" -> actual == target;
+            case "!=", "<>", "ne" -> actual != target;
             case ">", "gt" -> actual > target;
             case ">=", "ge", "gte" -> actual >= target;
             case "<", "lt" -> actual < target;

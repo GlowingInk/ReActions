@@ -22,6 +22,7 @@
 
 package fun.reactions.util;
 
+import fun.reactions.ReActions;
 import fun.reactions.util.location.LocationUtils;
 import fun.reactions.util.num.Is;
 import fun.reactions.util.num.NumberUtils;
@@ -32,6 +33,7 @@ import net.kyori.adventure.text.format.TextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.Location;
+import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
 import org.bukkit.permissions.Permissible;
 import org.jetbrains.annotations.Contract;
@@ -278,5 +280,25 @@ public final class Utils {
         return str.isEmpty()
                 ? str
                 : str.substring(0, 1).toUpperCase(Locale.ROOT) + str.substring(1).toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * Parses a modifier key. Keys without a namespace default to {@code reactions:<key>}.
+     */
+    public static @Nullable NamespacedKey parseReaNamespacedKey(@NotNull String keyStr) {
+        return parseNamespacedKey(keyStr, ReActions.NAMESPACE);
+    }
+
+    public static @Nullable NamespacedKey parseNamespacedKey(@NotNull String keyStr) {
+        return parseNamespacedKey(keyStr, Key.MINECRAFT_NAMESPACE);
+    }
+
+    public static @Nullable NamespacedKey parseNamespacedKey(@NotNull String keyStr, @NotNull String defNamespace) {
+        if (keyStr.isEmpty()) return null;
+        String lower = keyStr.toLowerCase(Locale.ROOT);
+        if (lower.indexOf(':') != -1) {
+            return NamespacedKey.fromString(lower);
+        }
+        return NamespacedKey.fromString(defNamespace + ":" + lower);
     }
 }

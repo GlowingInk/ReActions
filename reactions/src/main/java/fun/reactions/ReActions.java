@@ -8,6 +8,7 @@ import fun.reactions.menu.MenuManager;
 import fun.reactions.model.activators.ActivatorsManager;
 import fun.reactions.model.activators.type.ActivatorTypesRegistry;
 import fun.reactions.model.activity.ActivitiesRegistry;
+import fun.reactions.model.environment.variables.LiveVariableTypesRegistry;
 import fun.reactions.module.ModulesRegistry;
 import fun.reactions.placeholders.PlaceholdersManager;
 import fun.reactions.selectors.SelectorsManager;
@@ -23,6 +24,8 @@ import java.io.File;
 
 // TODO: This is a temporary solution, has to be removed
 public final class ReActions {
+    public static final String NAMESPACE = "reactions";
+
     private static Platform platform;
 
     private ReActions() { }
@@ -60,6 +63,10 @@ public final class ReActions {
 
     public static PersistentVariablesManager getPersistentVariables() {
         return platform.getPersistentVariables();
+    }
+
+    public static LiveVariableTypesRegistry getLiveVariableTypes() {
+        return platform.getLiveVariableTypes();
     }
 
     public static SelectorsManager getSelectors() {
@@ -105,6 +112,7 @@ public final class ReActions {
         @NotNull UserCommandsManager getCommands();
         @NotNull PlaceholdersManager getPlaceholders();
         @NotNull PersistentVariablesManager getPersistentVariables();
+        @NotNull LiveVariableTypesRegistry getLiveVariableTypes();
         @NotNull SelectorsManager getSelectors();
         @NotNull AreasRegistry getAreas();
         @NotNull ItemManager getItems();

@@ -2,7 +2,7 @@ package fun.reactions.model.environment.context;
 
 import fun.reactions.ReActions;
 import fun.reactions.model.environment.Variable;
-import fun.reactions.model.environment.variables.ReferenceVariable;
+import fun.reactions.model.environment.variables.*;
 import fun.reactions.util.item.ItemManager;
 import fun.reactions.util.item.VirtualItem;
 import fun.reactions.util.location.LocationUtils;
@@ -455,13 +455,13 @@ public final class ContextSchema<C> {
                 public @Nullable String resolve(@NotNull C context, @Nullable ReActions.Platform platform, @NotNull String subpath) {
                     Location loc = getter.apply(context);
                     if (loc == null) return null;
-                    boolean hasDir = fixedDirection != null ? fixedDirection : ContextStructs.locationHasDirection(loc);
-                    return ContextStructs.resolveLocation(loc, hasDir, subpath);
+                    boolean hasDir = fixedDirection != null ? fixedDirection : LocationLiveVariable.hasDirection(loc);
+                    return LocationLiveVariable.resolve(loc, hasDir, subpath);
                 }
 
                 @Override
                 public boolean has(@NotNull C context, @Nullable ReActions.Platform platform, @NotNull String subpath) {
-                    return getter.apply(context) != null && ContextStructs.hasLocation(subpath);
+                    return getter.apply(context) != null && LocationLiveVariable.hasPath(subpath);
                 }
 
                 @Override
@@ -471,12 +471,12 @@ public final class ContextSchema<C> {
 
                 @Override
                 public boolean set(@NotNull C context, @Nullable ReActions.Platform platform, @NotNull String subpath, @NotNull String value) {
-                    if (setter == null || !ContextStructs.hasLocation(subpath)) return false;
+                    if (setter == null || !LocationLiveVariable.hasPath(subpath)) return false;
                     Location current = getter.apply(context);
                     if (current == null && !subpath.isEmpty()) return false;
                     Location updated = current == null
                             ? LocationUtils.parseLocation(value)
-                            : ContextStructs.updateLocation(current, subpath, value);
+                            : LocationLiveVariable.update(current, subpath, value);
                     if (updated != null) setter.accept(context, updated);
                     return true;
                 }
@@ -484,7 +484,15 @@ public final class ContextSchema<C> {
                 @Override
                 public @Nullable Variable materialize(@NotNull C context, @Nullable ReActions.Platform platform) {
                     Location loc = getter.apply(context);
-                    return loc == null ? null : ContextStructs.materializeLocation(loc, fixedDirection);
+                    if (loc == null) return null;
+                    if (fixedDirection == null) return new LocationLiveVariable(loc);
+                    if (!fixedDirection) {
+                        Location flat = loc.clone();
+                        flat.setYaw(0);
+                        flat.setPitch(0);
+                        return new LocationLiveVariable(flat);
+                    }
+                    return new LocationLiveVariable(loc);
                 }
             });
             return this;
@@ -503,18 +511,18 @@ public final class ContextSchema<C> {
                 @Override
                 public @Nullable String resolve(@NotNull C context, @Nullable ReActions.Platform platform, @NotNull String subpath) {
                     Block block = getter.apply(context);
-                    return block == null ? null : ContextStructs.resolveBlock(block, subpath);
+                    return block == null ? null : BlockLiveVariable.resolve(block, subpath);
                 }
 
                 @Override
                 public boolean has(@NotNull C context, @Nullable ReActions.Platform platform, @NotNull String subpath) {
-                    return getter.apply(context) != null && ContextStructs.hasBlock(subpath);
+                    return getter.apply(context) != null && BlockLiveVariable.hasPath(subpath);
                 }
 
                 @Override
                 public @Nullable Variable materialize(@NotNull C context, @Nullable ReActions.Platform platform) {
                     Block block = getter.apply(context);
-                    return block == null ? null : ContextStructs.materializeBlock(block);
+                    return block == null ? null : new BlockLiveVariable(block);
                 }
             });
             return this;
@@ -557,19 +565,19 @@ public final class ContextSchema<C> {
                 @Override
                 public @Nullable String resolve(@NotNull C context, @Nullable ReActions.Platform platform, @NotNull String subpath) {
                     Entity entity = getter.apply(context);
-                    return entity == null ? null : ContextStructs.resolveEntity(entity, subpath);
+                    return entity == null ? null : EntityLiveVariable.resolve(entity, subpath);
                 }
 
                 @Override
                 public boolean has(@NotNull C context, @Nullable ReActions.Platform platform, @NotNull String subpath) {
                     Entity entity = getter.apply(context);
-                    return entity != null && ContextStructs.hasEntity(entity, subpath);
+                    return entity != null && EntityLiveVariable.hasPath(entity, subpath);
                 }
 
                 @Override
                 public @Nullable Variable materialize(@NotNull C context, @Nullable ReActions.Platform platform) {
                     Entity entity = getter.apply(context);
-                    return entity == null ? null : ContextStructs.materializeEntity(entity);
+                    return entity == null ? null : new EntityLiveVariable(entity);
                 }
             });
             return this;
@@ -605,15 +613,15 @@ public final class ContextSchema<C> {
                         if (!airOnNull) return null;
                         return subpath.isEmpty() || subpath.equalsIgnoreCase("self") ? VirtualItem.AIR.asString() : "";
                     }
-                    ItemManager items = ContextStructs.items(platform);
-                    return ContextStructs.resolveItem(item, items, subpath);
+                    ItemManager itemManager = items(platform);
+                    return ItemVariable.resolve(item, itemManager, subpath);
                 }
 
                 @Override
                 public boolean has(@NotNull C context, @Nullable ReActions.Platform platform, @NotNull String subpath) {
                     ItemStack item = getter.apply(context);
                     if (item == null) return airOnNull && (subpath.isEmpty() || subpath.equalsIgnoreCase("self"));
-                    return ContextStructs.hasItem(item, ContextStructs.items(platform), subpath);
+                    return ItemVariable.hasPath(item, items(platform), subpath);
                 }
 
                 @Override
@@ -624,7 +632,7 @@ public final class ContextSchema<C> {
                 @Override
                 public boolean set(@NotNull C context, @Nullable ReActions.Platform platform, @NotNull String subpath, @NotNull String value) {
                     if (setter == null || !subpath.isEmpty()) return false;
-                    ItemStack parsed = ContextStructs.items(platform).asItemStack(value);
+                    ItemStack parsed = items(platform).asItemStack(value);
                     if (parsed != null) setter.accept(context, parsed);
                     return true;
                 }
@@ -635,10 +643,14 @@ public final class ContextSchema<C> {
                     if (item == null) {
                         return airOnNull ? Variable.value(VirtualItem.AIR.asString()) : null;
                     }
-                    return ContextStructs.materializeItem(item);
+                    return new ItemVariable(item);
                 }
             });
             return this;
+        }
+
+        private static @NotNull ItemManager items(@Nullable ReActions.Platform platform) {
+            return platform != null ? platform.getItems() : ReActions.getItems();
         }
 
         /**

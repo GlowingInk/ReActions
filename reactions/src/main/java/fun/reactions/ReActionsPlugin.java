@@ -36,6 +36,7 @@ import fun.reactions.menu.MenuManager;
 import fun.reactions.model.activators.ActivatorsManager;
 import fun.reactions.model.activators.type.ActivatorTypesRegistry;
 import fun.reactions.model.activity.ActivitiesRegistry;
+import fun.reactions.model.environment.variables.LiveVariableTypesRegistry;
 import fun.reactions.module.ModulesRegistry;
 import fun.reactions.module.basic.BasicModule;
 import fun.reactions.module.papi.PapiModule;
@@ -72,6 +73,7 @@ public class ReActionsPlugin extends JavaPlugin implements ReActions.Platform {
     private UserCommandsManager userCommandsManager;
     private PlaceholdersManager placeholdersManager;
     private PersistentVariablesManager variablesManager;
+    private LiveVariableTypesRegistry liveVariableTypesRegistry;
     private SelectorsManager selectorsManager;
     private AreasRegistry areasRegistry;
     private ItemManager itemManager;
@@ -110,6 +112,7 @@ public class ReActionsPlugin extends JavaPlugin implements ReActions.Platform {
         configuration.register(placeholdersManager);
         this.activitiesRegistry = new ActivitiesRegistry();
         this.areasRegistry = new AreasRegistry();
+        this.liveVariableTypesRegistry = new LiveVariableTypesRegistry();
         this.itemManager = new ItemManager();
         this.menuManager = new MenuManager(this);
         this.typesRegistry = new ActivatorTypesRegistry(this);
@@ -134,8 +137,6 @@ public class ReActionsPlugin extends JavaPlugin implements ReActions.Platform {
     @Override
     public void onEnable() {
         this.savingManager = new SavingManager(this);
-        savingManager.register(waitingManager);
-        waitingManager.init();
         userCommandsManager.reload();
 
         getDataFolder().mkdirs();
@@ -165,6 +166,8 @@ public class ReActionsPlugin extends JavaPlugin implements ReActions.Platform {
         getServer().getScheduler().runTask(this, () -> {
             modulesRegistry.registerPending();
             activatorsManager.loadGroup("", false);
+            waitingManager.init();
+            savingManager.register(waitingManager);
         });
     }
 
@@ -214,6 +217,11 @@ public class ReActionsPlugin extends JavaPlugin implements ReActions.Platform {
     @Override
     public @NotNull PersistentVariablesManager getPersistentVariables() {
         return variablesManager;
+    }
+
+    @Override
+    public @NotNull LiveVariableTypesRegistry getLiveVariableTypes() {
+        return liveVariableTypesRegistry;
     }
 
     @Override

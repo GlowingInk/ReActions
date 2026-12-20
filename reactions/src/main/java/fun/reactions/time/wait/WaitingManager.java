@@ -170,7 +170,7 @@ public class WaitingManager implements Saveable, Reloadable {
             Variables vars;
             if (taskCfg.isConfigurationSection("variables")) {
                 //noinspection ConstantConditions
-                vars = Variables.readConfiguration(taskCfg.getConfigurationSection("variables"));
+                vars = Variables.readConfiguration(taskCfg.getConfigurationSection("variables"), rea.getLiveVariableTypes());
             } else {
                 vars = new Variables();
             }

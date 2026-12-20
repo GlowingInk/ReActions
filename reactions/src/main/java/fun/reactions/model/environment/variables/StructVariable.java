@@ -1,6 +1,7 @@
 package fun.reactions.model.environment.variables;
 
 import fun.reactions.model.environment.Variable;
+import fun.reactions.util.parameter.Parameterizable;
 import fun.reactions.util.parameter.Parameters;
 import ink.glowing.utils.hash.CaseInsensitive;
 import org.bukkit.configuration.ConfigurationSection;
@@ -9,13 +10,13 @@ import org.jetbrains.annotations.NotNull;
 
 import java.util.*;
 
-
-public final class StructVariable extends TrackedVariable {
+public final class StructVariable implements Variable, Parameterizable {
     @ApiStatus.Internal
     public static final String SELF_KEY = "=";
 
     private String value;
     private final Map<String, Variable> children;
+    private boolean changed;
 
     public StructVariable(@NotNull String value, @NotNull Map<String, Variable> children) {
         this.value = value;
@@ -40,6 +41,16 @@ public final class StructVariable extends TrackedVariable {
     }
 
     @Override
+    public void markChanged() {
+        changed = true;
+    }
+
+    @Override
+    public @NotNull Optional<String> changed() {
+        return changed ? Optional.of(get()) : Optional.empty();
+    }
+
+    @Override
     public @NotNull Variable set(@NotNull String value) {
         this.value = value;
         markChanged();
@@ -55,18 +66,24 @@ public final class StructVariable extends TrackedVariable {
         return new StructVariable(value, forkedChildren);
     }
 
+    @Override
+    public @NotNull Parameters asParameters() {
+        return Variable.super.asParameters();
+    }
+
     @ApiStatus.Internal
-    public static @NotNull StructVariable read(@NotNull ConfigurationSection section) {
+    public static @NotNull StructVariable read(
+            @NotNull ConfigurationSection section,
+            @NotNull LiveVariableTypesRegistry types
+    ) {
         String self = section.getString(SELF_KEY, "");
         Map<String, Variable> children = new HashMap<>();
         for (String key : section.getKeys(false)) {
             if (key.equals(SELF_KEY)) continue;
-            children.put(
-                    key,
-                    section.isConfigurationSection(key)
-                            ? read(Objects.requireNonNull(section.getConfigurationSection(key)))
-                            : Variable.value(section.getString(key, ""))
-            );
+            Variable child = section.isConfigurationSection(key)
+                    ? types.readVariable(Objects.requireNonNull(section.getConfigurationSection(key)))
+                    : Variable.value(section.getString(key, ""));
+            if (child != null) children.put(key, child);
         }
         return new StructVariable(self, children);
     }

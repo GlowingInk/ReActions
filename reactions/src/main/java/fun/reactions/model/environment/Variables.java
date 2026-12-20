@@ -2,6 +2,9 @@ package fun.reactions.model.environment;
 
 import fun.reactions.ReActions;
 import fun.reactions.model.environment.context.ContextSchema;
+import fun.reactions.model.environment.variables.LiveVariable;
+import fun.reactions.model.environment.variables.LiveVariableTypesRegistry;
+import fun.reactions.model.environment.variables.ReferenceVariable;
 import fun.reactions.model.environment.variables.StructVariable;
 import fun.reactions.util.num.NumberUtils;
 import fun.reactions.util.parameter.Parameters;
@@ -74,14 +77,17 @@ public class Variables {
     }
 
     @ApiStatus.Internal
-    public static @NotNull Variables readConfiguration(@NotNull ConfigurationSection cfg) {
+    public static @NotNull Variables readConfiguration(
+            @NotNull ConfigurationSection cfg,
+            @NotNull LiveVariableTypesRegistry types
+    ) {
         Set<String> keys = cfg.getKeys(false);
         Map<String, Variable> vars = CaseInsensitive.newMap(keys.size());
         for (String key : keys) {
             Variable var = cfg.isConfigurationSection(key)
-                    ? StructVariable.read(Objects.requireNonNull(cfg.getConfigurationSection(key)))
+                    ? types.readVariable(Objects.requireNonNull(cfg.getConfigurationSection(key)))
                     : Variable.value(cfg.getString(key, ""));
-            vars.put(key, var);
+            if (var != null) vars.put(key, var);
         }
         return new Variables(vars, false);
     }
@@ -94,6 +100,13 @@ public class Variables {
     }
 
     private static void writeVariable(@NotNull ConfigurationSection cfg, @NotNull String key, @NotNull Variable var) {
+        while (var instanceof ReferenceVariable ref) {
+            var = ref.target();
+        }
+        if (var instanceof LiveVariable live) {
+            LiveVariableTypesRegistry.writeSection(cfg.createSection(key), live);
+            return;
+        }
         Map<String, Variable> children = var.children();
         if (children.isEmpty()) {
             cfg.set(key, var.get());

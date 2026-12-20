@@ -1,9 +1,12 @@
 package fun.reactions.util.mob;
 
 import fun.reactions.util.location.LocationUtils;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Nameable;
+import org.bukkit.Server;
 import org.bukkit.attribute.Attribute;
+import org.bukkit.command.CommandSender;
 import org.bukkit.entity.*;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
@@ -107,6 +110,36 @@ public final class EntityUtils {
             }
         }
         return null;
+    }
+
+    public static @Nullable Entity getEntity(@NotNull String uuidStr) {
+        return getEntity(Bukkit.getServer(), uuidStr);
+    }
+
+    public static @Nullable Entity getEntity(@NotNull Server server, @NotNull String uuidStr) {
+        if (uuidStr.isEmpty()) return null;
+        try {
+            return server.getEntity(UUID.fromString(uuidStr));
+        } catch (IllegalArgumentException ignored) {
+            return null;
+        }
+    }
+
+    public static @NotNull List<@NotNull Entity> resolveEntities(
+            @NotNull Server server,
+            @NotNull CommandSender sender,
+            @NotNull String entityRef
+    ) {
+        if (entityRef.isEmpty()) return List.of();
+        if (entityRef.startsWith("@e")) {
+            try {
+                return server.selectEntities(sender, entityRef);
+            } catch (IllegalArgumentException ignored) {
+                return List.of();
+            }
+        }
+        Entity entity = getEntity(server, entityRef);
+        return entity == null ? List.of() : List.of(entity);
     }
 
     public static @Nullable Player getKillerPlayer(@Nullable EntityDamageEvent event) {

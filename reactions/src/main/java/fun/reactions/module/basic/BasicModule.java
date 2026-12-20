@@ -142,6 +142,8 @@ public class BasicModule implements
                 new CooldownActions(false),
                 new BackAction(),
                 new MobSpawnAction(),
+                new LinkEntityAction(),
+                new TrackEntityAction(),
                 new HealAction(),
                 new BlockSetAction(),
                 new SignSetAction(),

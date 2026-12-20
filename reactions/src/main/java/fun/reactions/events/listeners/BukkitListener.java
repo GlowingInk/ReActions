@@ -3,7 +3,9 @@ package fun.reactions.events.listeners;
 import fun.reactions.ReActions;
 import fun.reactions.holders.PlayerRespawner;
 import fun.reactions.holders.Teleporter;
+import fun.reactions.model.environment.Variable;
 import fun.reactions.model.environment.Variables;
+import fun.reactions.model.environment.variables.EntityLiveVariable;
 import fun.reactions.module.basic.activators.*;
 import fun.reactions.module.vault.external.RaVault;
 import fun.reactions.util.Rng;
@@ -11,6 +13,7 @@ import fun.reactions.util.TemporaryOp;
 import fun.reactions.util.Utils;
 import fun.reactions.util.block.BlockUtils;
 import fun.reactions.util.enums.DeathCause;
+import fun.reactions.util.mob.EntityLinks;
 import fun.reactions.util.mob.EntityUtils;
 import fun.reactions.util.mob.MobSpawn;
 import org.bukkit.Material;
@@ -18,10 +21,7 @@ import org.bukkit.Tag;
 import org.bukkit.block.Block;
 import org.bukkit.block.Sign;
 import org.bukkit.block.data.type.Switch;
-import org.bukkit.entity.EntityType;
-import org.bukkit.entity.LivingEntity;
-import org.bukkit.entity.Player;
-import org.bukkit.entity.Projectile;
+import org.bukkit.entity.*;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -177,7 +177,7 @@ public class BukkitListener implements Listener {
         platform.getActivators().activate(ConsumeActivator.TYPE, event);
     }
 
-    @EventHandler
+    @EventHandler(ignoreCancelled = true)
     public void onPlayerClickMob(PlayerInteractEntityEvent event) {
         Player player = event.getPlayer();
         ItemClickActivator.Input itemInput = new ItemClickActivator.Input(
@@ -188,11 +188,20 @@ public class BukkitListener implements Listener {
                 event.getHand()
         );
         platform.getActivators().activate(ItemClickActivator.TYPE, itemInput);
-        if (itemInput.isCancelled()) event.setCancelled(true);
+        if (itemInput.isCancelled()) {
+            event.setCancelled(true);
+            return;
+        }
 
-        if (!(event.getRightClicked() instanceof LivingEntity)) return;
         if (event.getHand() != EquipmentSlot.HAND) return;
+        if (!(event.getRightClicked() instanceof LivingEntity)) return;
         platform.getActivators().activate(MobClickActivator.TYPE, event);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onLinkedEntityClick(PlayerInteractEntityEvent event) {
+        if (event.getHand() != EquipmentSlot.HAND) return;
+        EntityLinks.fire(event.getRightClicked(), EntityLinks.Trigger.CLICK, event.getPlayer(), Variables::new);
     }
 
     @EventHandler(ignoreCancelled = true)
@@ -215,7 +224,14 @@ public class BukkitListener implements Listener {
             event.setDroppedExp(xp);
         }
 
-        Player killer = EntityUtils.getKillerPlayer(event.getEntity().getLastDamageCause());
+        EntityDamageEvent lastDamage = event.getEntity().getLastDamageCause();
+        LivingEntity killerEntity = EntityUtils.getKillerEntity(lastDamage);
+        Player killer = killerEntity instanceof Player p ? p : null;
+        EntityLinks.fire(event.getEntity(), EntityLinks.Trigger.DEATH, killer, () -> {
+            Variables vars = new Variables();
+            if (killerEntity != null) vars.setVariable("killer", new EntityLiveVariable(killerEntity));
+            return vars;
+        });
         if (killer == null) return;
 
         platform.getActivators().activate(
@@ -230,6 +246,38 @@ public class BukkitListener implements Listener {
             String exec = event.getEntity().getMetadata("ReActions-activator").getFirst().asString();
             FunctionActivator.trigger(killer, exec, new Variables());
         }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onLinkedEntityDamage(EntityDamageEvent event) {
+        Entity victim = event.getEntity();
+        Entity attacker = null;
+        if (event instanceof EntityDamageByEntityEvent evDmg) {
+            LivingEntity damagerLiving = EntityUtils.getDamagerEntity(evDmg);
+            attacker = damagerLiving != null ? damagerLiving : evDmg.getDamager();
+        }
+        Entity resolvedAttacker = attacker;
+
+        EntityLinks.fire(victim, EntityLinks.Trigger.DAMAGED, resolvedAttacker instanceof Player p ? p : null, () -> {
+            Variables vars = damageVars(event);
+            if (resolvedAttacker != null) vars.setVariable("damager", new EntityLiveVariable(resolvedAttacker));
+            return vars;
+        });
+
+        if (resolvedAttacker != null) {
+            EntityLinks.fire(resolvedAttacker, EntityLinks.Trigger.ATTACK, victim instanceof Player p ? p : null, () -> {
+                Variables vars = damageVars(event);
+                vars.setVariable("target", new EntityLiveVariable(victim));
+                return vars;
+            });
+        }
+    }
+
+    private static @NotNull Variables damageVars(@NotNull EntityDamageEvent event) {
+        Variables vars = new Variables();
+        vars.setVariable("damage", Variable.value(Double.toString(event.getDamage())));
+        vars.setVariable("cause", Variable.value(event.getCause()));
+        return vars;
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -357,7 +405,7 @@ public class BukkitListener implements Listener {
         platform.getActivators().activate(FlightActivator.TYPE, event);
     }
 
-    @EventHandler
+    @EventHandler(ignoreCancelled = true)
     public void onEntityClick(PlayerInteractEntityEvent event) {
         if (event.getHand() != EquipmentSlot.HAND) return;
         platform.getActivators().activate(EntityClickActivator.TYPE, event);
